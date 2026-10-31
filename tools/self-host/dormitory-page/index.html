@@ -29,7 +29,7 @@
     .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 26px; }
     .brand { display: flex; align-items: center; gap: 12px; }
     .brand-mark { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; color: #fff; background: var(--navy); font-size: 21px; font-weight: 750; box-shadow: 0 8px 18px rgba(15, 31, 46, .16); }
-    .brand-name { font-size: 16px; font-weight: 800; letter-spacing: .02em; }
+    .brand-name { font-size: 18px; font-weight: 800; letter-spacing: .02em; }
     .brand-subtitle { margin-top: 3px; color: var(--muted); font-size: 12px; }
     .server-pill { display: flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: rgba(255, 255, 255, .72); font-size: 12px; white-space: nowrap; }
     .server-dot { width: 7px; height: 7px; border-radius: 50%; background: #d78b42; }
@@ -49,7 +49,7 @@
     .button { min-height: 42px; padding: 0 15px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: #fff; transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease, background .18s ease; }
     .button:hover { border-color: #aabfc6; transform: translateY(-1px); box-shadow: 0 8px 18px rgba(27, 47, 61, .08); }
     .button:focus-visible, input:focus-visible { outline: 3px solid rgba(22, 126, 123, .2); outline-offset: 2px; }
-    .button.primary { color: #fff; border-color: var(--teal); background: var(--teal); }
+    .button.primary { min-width: 76px; color: #fff; border-color: var(--teal); background: var(--teal); }
     .button.primary:hover { border-color: var(--teal-dark); background: var(--teal-dark); }
     .button[disabled] { cursor: wait; opacity: .6; transform: none; }
     .round-input { display: flex; align-items: center; gap: 8px; padding: 0 11px 0 14px; min-height: 42px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
@@ -127,7 +127,7 @@
       .server-pill { display: none; }
       .brand { gap: 9px; }
       .brand-mark { width: clamp(34px, 10vw, 38px); height: clamp(34px, 10vw, 38px); border-radius: 11px; font-size: clamp(16px, 4.6vw, 18px); }
-      .brand-name { font-size: clamp(13px, 4vw, 15px); }
+      .brand-name { font-size: clamp(18px, 5vw, 22px); }
       .brand-subtitle { display: none; }
       .card-head { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: clamp(4px, 2vw, 8px); padding: clamp(8px, 2.8vw, 12px) clamp(8px, 3vw, 12px) clamp(6px, 2.5vw, 10px); }
       .card-head p { display: none; }
@@ -135,10 +135,11 @@
       .card-kicker { margin-bottom: 3px; font-size: clamp(8px, 2.7vw, 9px); }
       .toolbar { display: flex; justify-content: flex-end; align-items: center; gap: clamp(2px, 1.2vw, 4px); }
       .toolbar-spacer { display: none; }
-      .card-actions { width: clamp(150px, 45vw, 176px); min-width: 0; }
+      .card-actions { width: clamp(172px, 52vw, 196px); min-width: 0; }
       .toolbar .button, .round-input { flex: 0 0 auto; width: auto; min-width: 0; min-height: clamp(28px, 8vw, 30px); }
       .toolbar .button { padding: 0 clamp(4px, 1.8vw, 6px); border-radius: 8px; font-size: clamp(9px, 2.7vw, 10px); }
       .toolbar .arrow-button { width: clamp(28px, 8vw, 30px); min-width: clamp(28px, 8vw, 30px); padding: 0; font-size: clamp(14px, 4.2vw, 16px); }
+      .toolbar .primary { width: clamp(56px, 16vw, 64px); min-width: clamp(56px, 16vw, 64px); padding: 0; }
       .round-input { width: clamp(38px, 12vw, 42px); gap: 0; padding: 0 3px; border-radius: 8px; }
       .round-input input { width: 100%; padding: 2px 0; font-size: clamp(11px, 3.2vw, 12px); text-align: center; }
       .save-status { display: none; }
