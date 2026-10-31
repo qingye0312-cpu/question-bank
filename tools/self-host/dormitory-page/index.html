@@ -86,9 +86,9 @@
     .area { color: var(--navy); font-weight: 750; }
     .description { max-width: 640px; color: var(--muted); }
     .assignee { color: var(--teal-dark); font-weight: 800; white-space: nowrap; }
-    .assignee-cell { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
-    .location { margin-top: 0; color: var(--muted); font-size: 4.4px; white-space: nowrap; }
-    .key-chip { display: inline-flex; padding: 3px 7px; border-radius: 999px; color: #7b5a2f; background: #fff3e4; font-size: 11px; font-weight: 750; white-space: nowrap; }
+    .assignee-cell { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+    .location { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; margin-top: 0; color: var(--muted); font-size: 4.4px; line-height: 1.1; white-space: nowrap; }
+    .key-chip { display: inline-flex; padding: 3px 7px; border: 1px solid #f1e7d9; border-radius: 999px; color: #ad997f; background: #fdf9f4; font-size: 11px; font-weight: 650; white-space: nowrap; }
     .empty-state { padding: 28px 22px; color: var(--muted); font-size: 13px; }
 
     .side-stack { display: none; }
@@ -147,19 +147,19 @@
       .schedule-table, .schedule-table tbody, .schedule-table tr, .schedule-table td { display: block; width: 100%; }
       .schedule-table thead { display: none; }
       .schedule-table tbody { display: grid; gap: clamp(4px, 1.6vw, 6px); padding: 0 clamp(4px, 1.8vw, 6px) clamp(4px, 1.8vw, 6px); }
-      .schedule-table tr { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 0 clamp(4px, 1.8vw, 7px); padding: clamp(5px, 2.2vw, 8px) clamp(6px, 2.4vw, 9px); border: 1px solid var(--line); border-radius: clamp(9px, 3vw, 12px); background: #fff; }
+      .schedule-table tr { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .5fr) minmax(0, 1.35fr) auto; gap: 0 clamp(4px, 1.8vw, 7px); padding: clamp(5px, 2.2vw, 8px) clamp(6px, 2.4vw, 9px); border: 1px solid var(--line); border-radius: clamp(9px, 3vw, 12px); background: #fff; }
       .schedule-table td, .schedule-table th { width: auto !important; padding: 0; border: 0; }
       .schedule-table td:first-child { display: none; }
-      .schedule-table td:nth-child(2) { grid-column: 1; grid-row: 1; padding: 1px 0 0; min-width: 0; }
+      .schedule-table td:nth-child(2) { grid-column: 3; grid-row: 1; padding: 1px 0 0; min-width: 0; }
       .schedule-table td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; padding: 5px 0 0; min-width: 0; }
-      .schedule-table td:nth-child(4) { grid-column: 2; grid-row: 1; padding: 1px 0 0; min-width: 0; }
-      .schedule-table td:nth-child(5) { grid-column: 3; grid-row: 1; justify-self: end; padding: 1px 0 0 4px; }
+      .schedule-table td:nth-child(4) { grid-column: 1 / span 2; grid-row: 1; padding: 1px 0 0; min-width: 0; }
+      .schedule-table td:nth-child(5) { grid-column: 4; grid-row: 1; justify-self: end; padding: 1px 0 0 4px; }
       .area { overflow-wrap: anywhere; font-size: 22px; line-height: 1.25; }
       .description { max-width: none; overflow-wrap: anywhere; font-size: 20px; line-height: 1.35; }
-      .assignee-cell { gap: 3px; min-width: 0; overflow: hidden; }
+      .assignee-cell { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px; min-width: 0; overflow: hidden; }
       .assignee { min-width: 0; overflow: hidden; font-size: 20px; line-height: 1.25; text-overflow: ellipsis; }
       .location { flex: 0 0 auto; margin-top: 0; font-size: 6.4px; line-height: 1.15; }
-      .key-chip { padding: 2px 5px; font-size: 16px; }
+      .key-chip { padding: 2px 5px; color: #b6a58f; background: #fefbf7; font-size: 16px; }
     }
     @media (max-width: 680px) and (max-height: 720px) {
       .topbar { margin-bottom: 5px; }
@@ -327,7 +327,7 @@
     }
     function formatLocation(person) {
       const side = person.side === '左' || person.side === '右' ? `${person.side}室` : person.side;
-      return `${side} · ${person.bed}床`;
+      return { side, bed: `${person.bed}床` };
     }
     function addCell(row, value, className = '') {
       const cell = document.createElement('td');
@@ -348,7 +348,13 @@
         const assignee = document.createElement('td');
         const assigneeCell = document.createElement('div'); assigneeCell.className = 'assignee-cell';
         const name = document.createElement('span'); name.className = 'assignee'; name.textContent = person?.name || '未找到人员'; assigneeCell.appendChild(name);
-        if (person) { const location = document.createElement('span'); location.className = 'location'; location.textContent = formatLocation(person); assigneeCell.appendChild(location); }
+        if (person) {
+          const locationValue = formatLocation(person);
+          const location = document.createElement('span'); location.className = 'location';
+          const locationSide = document.createElement('span'); locationSide.className = 'room-side'; locationSide.textContent = locationValue.side;
+          const locationBed = document.createElement('span'); locationBed.className = 'bed-number'; locationBed.textContent = locationValue.bed;
+          location.append(locationSide, locationBed); assigneeCell.appendChild(location);
+        }
         assignee.appendChild(assigneeCell);
         row.appendChild(assignee);
         const keyCell = document.createElement('td'); const chip = document.createElement('span'); chip.className = 'key-chip'; chip.textContent = String(key); keyCell.appendChild(chip); row.appendChild(keyCell);
