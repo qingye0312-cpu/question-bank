@@ -25,7 +25,7 @@
     body { margin: 0; min-width: 320px; color: var(--ink); background: radial-gradient(circle at 8% 0%, #e5f2ef 0, transparent 32rem), var(--paper); }
     button, input { font: inherit; }
     button { cursor: pointer; }
-    .shell { width: min(1420px, calc(100% - 32px)); margin: 0 auto; padding: 24px 0 42px; }
+    .shell { width: min(1420px, calc(100% - 48px)); margin: 0 auto; padding: 28px 0 42px; }
     .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 26px; }
     .brand { display: flex; align-items: center; gap: 12px; }
     .brand-mark { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; color: #fff; background: var(--navy); font-size: 21px; font-weight: 750; box-shadow: 0 8px 18px rgba(15, 31, 46, .16); }
@@ -44,7 +44,7 @@
     .round-card small { display: block; color: #aec0ca; font-size: 11px; letter-spacing: .09em; }
     .round-card strong { display: block; margin-top: 3px; font-size: 30px; line-height: 1; }
 
-    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 22px; }
     .toolbar-spacer { flex: 1; }
     .button { min-height: 42px; padding: 0 15px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: #fff; transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease, background .18s ease; }
     .button:hover { border-color: #aabfc6; transform: translateY(-1px); box-shadow: 0 8px 18px rgba(27, 47, 61, .08); }
@@ -70,6 +70,12 @@
     .round-chip strong { color: var(--navy); font-size: 14px; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
+    .schedule-table { table-layout: fixed; }
+    .schedule-table th:nth-child(1), .schedule-table td:nth-child(1) { width: 72px; }
+    .schedule-table th:nth-child(2), .schedule-table td:nth-child(2) { width: 23%; }
+    .schedule-table th:nth-child(3), .schedule-table td:nth-child(3) { width: auto; }
+    .schedule-table th:nth-child(4), .schedule-table td:nth-child(4) { width: 18%; }
+    .schedule-table th:nth-child(5), .schedule-table td:nth-child(5) { width: 110px; }
     th, td { padding: 12px 14px; border-top: 1px solid #edf1f2; text-align: left; vertical-align: top; }
     th { color: var(--muted); background: #fbfcfc; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
     td { font-size: 13px; line-height: 1.5; }
@@ -114,18 +120,40 @@
       .layout { display: block; }
     }
     @media (max-width: 680px) {
-      .shell { width: min(100% - 20px, 1420px); padding-top: 15px; }
-      .topbar { margin-bottom: 22px; }
+      .shell { width: calc(100% - 20px); padding: 15px 0 24px; }
+      .topbar { margin-bottom: 16px; }
       .server-pill { display: none; }
-      .toolbar { align-items: stretch; }
+      .brand { gap: 9px; }
+      .brand-mark { width: 38px; height: 38px; border-radius: 12px; font-size: 18px; }
+      .brand-name { font-size: 15px; }
+      .brand-subtitle { font-size: 11px; }
+      .toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; gap: 8px; margin-bottom: 14px; }
       .toolbar-spacer { display: none; }
-      .round-input { flex: 1; }
-      .button { flex: 1; }
-      .save-status { flex-basis: 100%; }
-      .card-head { padding-left: 16px; padding-right: 16px; }
-      .schedule-table th:first-child, .schedule-table td:first-child { padding-left: 16px; }
-      .schedule-table th:last-child, .schedule-table td:last-child { padding-right: 16px; }
-      footer { flex-direction: column; }
+      .toolbar .button, .round-input { width: 100%; min-width: 0; }
+      .round-input { grid-column: 1; }
+      #saveButton { grid-column: 2; }
+      .save-status { grid-column: 1 / -1; min-height: 18px; }
+      .card { border-radius: 18px; }
+      .card-head { flex-direction: column; gap: 9px; padding: 18px 16px 13px; }
+      .card-head p { max-width: 30em; }
+      .round-chip { align-self: flex-start; }
+      .table-wrap { overflow: visible; }
+      .schedule-table, .schedule-table tbody, .schedule-table tr, .schedule-table td { display: block; width: 100%; }
+      .schedule-table thead { display: none; }
+      .schedule-table tbody { display: grid; gap: 10px; padding: 0 10px 10px; }
+      .schedule-table tr { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 0 10px; padding: 14px 12px; border: 1px solid var(--line); border-radius: 15px; background: #fff; }
+      .schedule-table td, .schedule-table th { width: auto !important; padding: 0; border: 0; }
+      .schedule-table td:first-child { grid-column: 1; grid-row: 1 / span 3; padding: 0; }
+      .schedule-table td:nth-child(2) { grid-column: 2 / -1; grid-row: 1; padding: 1px 0 0; }
+      .schedule-table td:nth-child(3) { grid-column: 2 / -1; grid-row: 2; padding: 7px 0 0; }
+      .schedule-table td:nth-child(4) { grid-column: 2; grid-row: 3; padding: 10px 0 0; }
+      .schedule-table td:nth-child(5) { grid-column: 3; grid-row: 3; justify-self: end; padding: 10px 0 0 8px; }
+      .index-badge { width: 30px; height: 30px; border-radius: 10px; }
+      .area { font-size: 14px; }
+      .description { max-width: none; font-size: 13px; line-height: 1.55; }
+      .assignee { white-space: normal; font-size: 13px; }
+      .location { white-space: normal; }
+      .key-chip { font-size: 10px; }
     }
   </style>
 </head>
