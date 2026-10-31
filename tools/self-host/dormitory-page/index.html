@@ -147,7 +147,7 @@
       .schedule-table, .schedule-table tbody, .schedule-table tr, .schedule-table td { display: block; width: 100%; }
       .schedule-table thead { display: none; }
       .schedule-table tbody { display: grid; gap: clamp(4px, 1.6vw, 6px); padding: 0 clamp(4px, 1.8vw, 6px) clamp(4px, 1.8vw, 6px); }
-      .schedule-table tr { display: grid; grid-template-columns: 3em minmax(0, .65fr) minmax(0, 1.35fr) auto; justify-content: space-between; gap: 0 clamp(4px, 1.8vw, 7px); padding: clamp(5px, 2.2vw, 8px) clamp(6px, 2.4vw, 9px); border: 1px solid var(--line); border-radius: clamp(9px, 3vw, 12px); background: #fff; }
+      .schedule-table tr { display: grid; grid-template-columns: 3em auto minmax(0, 1fr) auto; justify-content: start; gap: 0 clamp(4px, 1.8vw, 7px); padding: clamp(5px, 2.2vw, 8px) clamp(6px, 2.4vw, 9px); border: 1px solid var(--line); border-radius: clamp(9px, 3vw, 12px); background: #fff; }
       .schedule-table td, .schedule-table th { width: auto !important; padding: 0; border: 0; }
       .schedule-table td:first-child { display: none; }
       .schedule-table td:nth-child(2) { grid-column: 3; grid-row: 1; padding: 1px 0 0; min-width: 0; }
