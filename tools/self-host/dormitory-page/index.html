@@ -35,7 +35,7 @@
     .server-dot { width: 7px; height: 7px; border-radius: 50%; background: #d78b42; }
     .server-pill.online .server-dot { background: #2ca67a; }
 
-    .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; margin-bottom: 22px; }
+    .hero { display: none; }
     .eyebrow { margin: 0 0 9px; color: var(--teal-dark); font-size: 12px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
     h1 { margin: 0; color: var(--navy); font-size: clamp(30px, 4vw, 52px); line-height: 1.05; letter-spacing: -.045em; }
     .hero-copy { max-width: 650px; margin: 12px 0 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
@@ -60,12 +60,14 @@
     .save-status.warn { color: #a76827; }
     .save-status.error { color: #a13d3d; }
 
-    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
+    .layout { display: block; }
     .card { border: 1px solid rgba(219, 228, 233, .92); border-radius: 22px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
-    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 20px 22px 14px; }
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 24px 22px 16px; }
     .card-head h2 { margin: 0; color: var(--navy); font-size: 17px; letter-spacing: -.02em; }
     .card-head p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
     .card-kicker { color: var(--teal-dark); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .round-chip { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 999px; color: #7b5a2f; background: #fff3e4; font-size: 12px; font-weight: 750; white-space: nowrap; }
+    .round-chip strong { color: var(--navy); font-size: 14px; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 12px 14px; border-top: 1px solid #edf1f2; text-align: left; vertical-align: top; }
@@ -75,13 +77,13 @@
     .schedule-table th:last-child, .schedule-table td:last-child { padding-right: 22px; }
     .index-badge { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; color: #fff; background: var(--navy); font-size: 12px; font-weight: 800; }
     .area { color: var(--navy); font-weight: 750; }
-    .description { max-width: 420px; color: var(--muted); }
+    .description { max-width: 640px; color: var(--muted); }
     .assignee { color: var(--teal-dark); font-weight: 800; white-space: nowrap; }
     .location { margin-top: 3px; color: var(--muted); font-size: 11px; white-space: nowrap; }
     .key-chip { display: inline-flex; padding: 3px 7px; border-radius: 999px; color: #7b5a2f; background: #fff3e4; font-size: 11px; font-weight: 750; white-space: nowrap; }
     .empty-state { padding: 28px 22px; color: var(--muted); font-size: 13px; }
 
-    .side-stack { display: grid; gap: 18px; }
+    .side-stack { display: none; }
     .rule-card { padding: 20px; border-radius: 22px; color: #fff; background: linear-gradient(145deg, #163444, #0f1f2e 78%); box-shadow: var(--shadow); }
     .rule-card h2 { margin: 0; font-size: 16px; }
     .rule-card p { margin: 9px 0 0; color: #b9cad0; font-size: 12px; line-height: 1.65; }
@@ -95,7 +97,7 @@
     .info-row span:first-child { color: var(--muted); }
     .info-row strong { color: var(--navy); text-align: right; }
 
-    .edit-section { margin-top: 18px; }
+    .edit-section { display: none; }
     .edit-card .card-head { padding-bottom: 16px; }
     .edit-table { min-width: 820px; }
     .edit-table th, .edit-table td { padding-top: 9px; padding-bottom: 9px; }
@@ -106,25 +108,20 @@
     .serial-cell { color: var(--muted); font-weight: 800; }
     .note-cell { min-width: 260px; }
     .hint { margin: 0 22px 18px; color: var(--muted); font-size: 12px; line-height: 1.55; }
-    footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 22px; color: var(--muted); font-size: 11px; }
+    footer { display: none; }
 
     @media (max-width: 980px) {
-      .layout { grid-template-columns: 1fr; }
-      .side-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .layout { display: block; }
     }
     @media (max-width: 680px) {
       .shell { width: min(100% - 20px, 1420px); padding-top: 15px; }
       .topbar { margin-bottom: 22px; }
       .server-pill { display: none; }
-      .hero { grid-template-columns: 1fr; gap: 14px; }
-      .hero-meta { align-items: stretch; }
-      .round-card { min-width: 0; flex: 1; }
       .toolbar { align-items: stretch; }
       .toolbar-spacer { display: none; }
       .round-input { flex: 1; }
       .button { flex: 1; }
       .save-status { flex-basis: 100%; }
-      .side-stack { grid-template-columns: 1fr; }
       .card-head { padding-left: 16px; padding-right: 16px; }
       .schedule-table th:first-child, .schedule-table td:first-child { padding-left: 16px; }
       .schedule-table th:last-child, .schedule-table td:last-child { padding-right: 16px; }
@@ -138,8 +135,8 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">排</div>
         <div>
-          <div class="brand-name">宿舍卫生轮班</div>
-          <div class="brand-subtitle">确定性轮换 · 可保存的值日安排</div>
+          <div class="brand-name">宿舍卫生安排</div>
+          <div class="brand-subtitle">本轮值日 · 自动轮换</div>
         </div>
       </div>
       <div id="serverPill" class="server-pill"><span class="server-dot"></span><span id="serverText">正在连接小主机</span></div>
@@ -148,9 +145,9 @@
     <main>
       <section class="hero">
         <div>
-          <p class="eyebrow">Dormitory duty roster</p>
-          <h1>本轮卫生安排</h1>
-          <p class="hero-copy">按人员序号和轮次偏移计算负责人。每个区域都会得到一位负责人，上一轮和下一轮可以手动切换，保存后其他设备也能读取同一份安排。</p>
+        <p class="eyebrow">Current round</p>
+          <h1>本轮值日安排</h1>
+          <p class="hero-copy">按当前轮次自动匹配每个清洁位置的负责人。可以切换上一轮或下一轮，保存后所有设备同步显示。</p>
         </div>
         <div class="hero-meta">
           <div class="round-card"><small>当前轮次</small><strong id="roundValue">—</strong></div>
@@ -160,20 +157,21 @@
       <section class="toolbar" aria-label="轮次操作">
         <button id="previousButton" class="button" type="button">← 上一轮</button>
         <button id="nextButton" class="button" type="button">下一轮 →</button>
-        <div class="round-input"><label for="roundInput">轮次偏移</label><input id="roundInput" inputmode="numeric" type="number" step="1" aria-label="轮次偏移"></div>
+        <div class="round-input"><label for="roundInput">当前轮次</label><input id="roundInput" inputmode="numeric" type="number" step="1" aria-label="当前轮次"></div>
         <span class="toolbar-spacer"></span>
-        <button id="saveButton" class="button primary" type="button">保存安排</button>
+        <button id="saveButton" class="button primary" type="button">保存本轮</button>
         <span id="saveStatus" class="save-status" role="status">正在加载</span>
       </section>
 
       <section class="layout">
         <article class="card">
           <div class="card-head">
-            <div><div class="card-kicker">Current round</div><h2>负责区域与负责人</h2><p>负责人序号来自当前轮次，说明文字来自卫生区域配置。</p></div>
+            <div><div class="card-kicker">Current round</div><h2>本轮负责区域</h2><p>每个清洁位置对应一名负责人，姓名下方显示宿舍位置。</p></div>
+            <span class="round-chip">第 <strong id="cardRound">—</strong> 轮</span>
           </div>
           <div class="table-wrap">
             <table class="schedule-table">
-              <thead><tr><th>#</th><th>负责区域</th><th>工作说明</th><th>负责人</th><th>匹配序号</th></tr></thead>
+              <thead><tr><th>#</th><th>清洁位置</th><th>工作内容</th><th>负责人</th><th>人员编号</th></tr></thead>
               <tbody id="scheduleBody"></tbody>
             </table>
           </div>
@@ -181,13 +179,13 @@
 
         <aside class="side-stack">
           <section class="rule-card">
-            <h2>轮换规则</h2>
-            <p>这是 Excel 中 D22:D28 的确定性计算，轮次每变化 1，所有负责人序号同步移动 1。</p>
+            <h2>轮换说明</h2>
+            <p>负责人按轮次和人员编号自动匹配，每切换一轮，人员顺序整体前移一位。</p>
             <div class="formula">序号 = MOD(轮次 + 任务序号 × 2, 人员数)<br>余数 0 按人员数处理</div>
             <ul class="rule-list"><li>当前任务按 1 到 7 编号</li><li>人员序号是唯一匹配键</li><li>上一轮与下一轮会立即重算</li></ul>
           </section>
           <section class="card info-card">
-            <div class="card-head" style="padding:0 0 8px"><div><div class="card-kicker">Saved state</div><h2>数据状态</h2></div></div>
+            <div class="card-head" style="padding:0 0 8px"><div><div class="card-kicker">Saved state</div><h2>保存状态</h2></div></div>
             <div class="info-row"><span>人员数量</span><strong id="rosterCount">—</strong></div>
             <div class="info-row"><span>卫生区域</span><strong id="taskCount">—</strong></div>
             <div class="info-row"><span>服务器版本</span><strong id="revisionValue">—</strong></div>
@@ -197,22 +195,22 @@
       </section>
 
       <section class="edit-section card edit-card">
-        <div class="card-head"><div><div class="card-kicker">Roster</div><h2>人员名册</h2><p>序号用于轮换匹配，其他字段可以按需要修订。</p></div></div>
-        <p class="hint">修改后先保存在本机草稿，再点击“保存安排”写入小主机。若多人同时修改，保存时会提示重新加载最新版本。</p>
+        <div class="card-head"><div><div class="card-kicker">Roster</div><h2>人员信息</h2><p>人员编号用于轮换匹配，宿舍位置用于显示负责人所在位置。</p></div></div>
+        <p class="hint">修改后先保存在本机草稿，再点击“保存本轮”写入小主机。若多人同时修改，保存时会提示重新加载最新版本。</p>
         <div class="table-wrap">
-          <table class="edit-table"><thead><tr><th>序号</th><th>小室</th><th>床号</th><th>姓名</th><th>原负责区域</th><th>备注</th></tr></thead><tbody id="rosterBody"></tbody></table>
+          <table class="edit-table"><thead><tr><th>编号</th><th>侧别</th><th>床位</th><th>姓名</th><th>原分工</th><th>补充说明</th></tr></thead><tbody id="rosterBody"></tbody></table>
         </div>
       </section>
 
       <section class="edit-section card edit-card">
-        <div class="card-head"><div><div class="card-kicker">Tasks</div><h2>卫生区域与说明</h2><p>排班结果中的区域名称和工作说明来自这里。</p></div></div>
+        <div class="card-head"><div><div class="card-kicker">Tasks</div><h2>清洁位置与工作内容</h2><p>排班结果中的位置名称和工作内容来自这里。</p></div></div>
         <div class="table-wrap">
-          <table class="edit-table"><thead><tr><th>序号</th><th>负责区域</th><th>工作说明</th></tr></thead><tbody id="taskBody"></tbody></table>
+          <table class="edit-table"><thead><tr><th>编号</th><th>清洁位置</th><th>工作内容</th></tr></thead><tbody id="taskBody"></tbody></table>
         </div>
       </section>
     </main>
 
-    <footer><span>确定性轮班版 · 不包含随机排序、图片生成和剪贴板操作</span><span>状态会保存到小主机</span></footer>
+    <footer><span>确定性轮班 · 支持上一轮、下一轮和多设备保存</span><span>状态会保存到小主机</span></footer>
   </div>
 
   <script>
@@ -222,29 +220,29 @@
       revision: 0,
       updated_at: null,
       roster: [
-        { serial: 1, side: '右', bed: 1, name: '尹正洋', area: '小室卫生', note: '' },
-        { serial: 2, side: '右', bed: 2, name: '令星煜', area: '卫生间1（主负责人）', note: '主负责人负责检查公共区域卫生，记录检查结果并汇报' },
-        { serial: 3, side: '右', bed: 3, name: '左文涵', area: '小室卫生', note: '' },
-        { serial: 4, side: '右', bed: 4, name: '韩皓', area: '卫生间2（副负责人）', note: '副负责人负责检查各小室卫生，记录检查结果并汇报' },
-        { serial: 5, side: '中1', bed: 1, name: '吴承羽', area: '小室卫生', note: '' },
-        { serial: 6, side: '中1', bed: 2, name: '张屹鹤', area: '洗手池镜子', note: '水池上方的私人物品清理至水池左下方' },
-        { serial: 7, side: '中1', bed: 3, name: '方霄', area: '小室卫生', note: '' },
-        { serial: 8, side: '中1', bed: 4, name: '张锦华', area: '洗澡间', note: '将所有洗澡间的私人物品清理至水池左下方' },
-        { serial: 9, side: '中2', bed: 1, name: '吴宇康', area: '小室卫生', note: '' },
-        { serial: 10, side: '中2', bed: 2, name: '李籽宣', area: '水池下方地面', note: '' },
-        { serial: 11, side: '左', bed: 1, name: '崔鸣阳', area: '小室卫生', note: '' },
-        { serial: 12, side: '左', bed: 1, name: '郭鸿利', area: '公共走廊', note: '' },
-        { serial: 13, side: '左', bed: 2, name: '周阳哲', area: '小室卫生', note: '' },
-        { serial: 14, side: '左', bed: 4, name: '马博凡', area: '公共区域垃圾倾倒及垃圾桶袋', note: '要在新一周卫生间垃圾桶上套袋' },
+        { serial: 1, side: '右', bed: 1, name: '尹正洋', area: '小室卫生检查', note: '' },
+        { serial: 2, side: '右', bed: 2, name: '令星煜', area: '卫生间 1（主责）', note: '清洁卫生间 1，并负责公共区域卫生巡检' },
+        { serial: 3, side: '右', bed: 3, name: '左文涵', area: '小室卫生检查', note: '' },
+        { serial: 4, side: '右', bed: 4, name: '韩皓', area: '卫生间 2（协作）', note: '清洁卫生间 2，并检查各小室的卫生情况' },
+        { serial: 5, side: '中1', bed: 1, name: '吴承羽', area: '小室卫生检查', note: '' },
+        { serial: 6, side: '中1', bed: 2, name: '张屹鹤', area: '洗手池与镜面', note: '整理池边物品并归置到指定位置，擦净镜面与洗手池' },
+        { serial: 7, side: '中1', bed: 3, name: '方霄', area: '小室卫生检查', note: '' },
+        { serial: 8, side: '中1', bed: 4, name: '张锦华', area: '淋浴间', note: '整理淋浴间物品，刷洗地面、墙面和门面' },
+        { serial: 9, side: '中2', bed: 1, name: '吴宇康', area: '小室卫生检查', note: '' },
+        { serial: 10, side: '中2', bed: 2, name: '李籽宣', area: '洗手池下方地面', note: '清扫并拖净洗手池下方地面，保持干燥无积水' },
+        { serial: 11, side: '左', bed: 1, name: '崔鸣阳', area: '小室卫生检查', note: '' },
+        { serial: 12, side: '左', bed: 2, name: '郭鸿利', area: '公共走廊', note: '清扫并拖净公共走廊，保持通道整洁' },
+        { serial: 13, side: '左', bed: 3, name: '周阳哲', area: '小室卫生检查', note: '' },
+        { serial: 14, side: '左', bed: 4, name: '马博凡', area: '公共垃圾与垃圾袋', note: '倾倒公共垃圾，更换垃圾袋，并检查卫生间垃圾桶是否套袋' },
       ],
       tasks: [
-        { id: 1, area: '卫生间1（主负责人）', description: '主负责人负责卫生间1及卫生检查公共区域卫生' },
-        { id: 2, area: '卫生间2（副负责人）', description: '副负责人负责卫生间2及检查各小室卫生' },
-        { id: 3, area: '洗手池镜子', description: '水池上方的私人物品清理至水池左下方，擦干镜子和洗手池' },
-        { id: 4, area: '洗澡间', description: '将所有洗澡间的私人物品清理至水池左下方同时刷干净地面及四周墙壁和门' },
-        { id: 5, area: '水池下方地面', description: '拖干净地面' },
-        { id: 6, area: '公共走廊', description: '进行清扫和拖地' },
-        { id: 7, area: '公共区域垃圾倾倒及垃圾桶袋', description: '要在新一周卫生间垃圾桶上套袋' },
+        { id: 1, area: '卫生间 1（主责）', description: '清洁卫生间 1，并负责公共区域卫生巡检' },
+        { id: 2, area: '卫生间 2（协作）', description: '清洁卫生间 2，并检查各小室的卫生情况' },
+        { id: 3, area: '洗手池与镜面', description: '整理池边物品并归置到指定位置，擦净镜面与洗手池' },
+        { id: 4, area: '淋浴间', description: '整理淋浴间物品，刷洗地面、墙面和门面' },
+        { id: 5, area: '洗手池下方地面', description: '清扫并拖净洗手池下方地面，保持干燥无积水' },
+        { id: 6, area: '公共走廊', description: '清扫并拖净公共走廊，保持通道整洁' },
+        { id: 7, area: '公共垃圾与垃圾袋', description: '倾倒公共垃圾，更换垃圾袋，并检查卫生间垃圾桶是否套袋' },
       ],
     };
     const API_PATH = '/dormitory/api/state';
@@ -289,6 +287,10 @@
         return { task, key, person: people.get(key) };
       });
     }
+    function formatLocation(person) {
+      const side = person.side === '左' || person.side === '右' ? `${person.side}侧` : person.side;
+      return `${side} · ${person.bed}号床`;
+    }
     function addCell(row, value, className = '') {
       const cell = document.createElement('td');
       if (className) cell.className = className;
@@ -307,9 +309,9 @@
         addCell(row, task.description, 'description');
         const assignee = document.createElement('td');
         const name = document.createElement('div'); name.className = 'assignee'; name.textContent = person?.name || '未找到人员'; assignee.appendChild(name);
-        if (person) { const location = document.createElement('div'); location.className = 'location'; location.textContent = `${person.side} · 床 ${person.bed}`; assignee.appendChild(location); }
+        if (person) { const location = document.createElement('div'); location.className = 'location'; location.textContent = formatLocation(person); assignee.appendChild(location); }
         row.appendChild(assignee);
-        const keyCell = document.createElement('td'); const chip = document.createElement('span'); chip.className = 'key-chip'; chip.textContent = `序号 ${key}`; keyCell.appendChild(chip); row.appendChild(keyCell);
+        const keyCell = document.createElement('td'); const chip = document.createElement('span'); chip.className = 'key-chip'; chip.textContent = `编号 ${key}`; keyCell.appendChild(chip); row.appendChild(keyCell);
         body.appendChild(row);
       }
     }
@@ -341,6 +343,7 @@
     }
     function render() {
       document.getElementById('roundValue').textContent = state.rotation;
+      document.getElementById('cardRound').textContent = state.rotation;
       document.getElementById('roundInput').value = state.rotation;
       document.getElementById('rosterCount').textContent = `${state.roster.length} 人`;
       document.getElementById('taskCount').textContent = `${state.tasks.length} 项`;
