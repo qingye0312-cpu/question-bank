@@ -188,7 +188,7 @@
         <div>
         <p class="eyebrow">Current round</p>
           <h1>本轮值日安排</h1>
-          <p class="hero-copy">按当前轮次自动匹配每个清洁位置的负责人。可以切换上一轮或下一轮，保存后所有设备同步显示。</p>
+          <p class="hero-copy">按当前轮次自动匹配每个打扫位置的负责人。可以切换上一轮或下一轮，保存后所有设备同步显示。</p>
         </div>
         <div class="hero-meta">
           <div class="round-card"><small>当前轮次</small><strong id="roundValue">—</strong></div>
@@ -198,7 +198,7 @@
       <section class="layout">
         <article class="card">
           <div class="card-head">
-            <div class="card-head-main"><div class="card-kicker">Current round</div><h2>本轮负责区域</h2><p>每个清洁位置对应一名负责人，姓名旁显示宿舍位置。</p></div>
+            <div class="card-head-main"><div class="card-kicker">Current round</div><h2>本轮负责区域</h2><p>每个打扫位置对应一名负责人，姓名旁显示室位信息。</p></div>
             <div class="toolbar card-actions" aria-label="轮次操作">
               <button id="previousButton" class="button arrow-button" type="button" aria-label="上一轮" title="上一轮">←</button>
               <button id="nextButton" class="button arrow-button" type="button" aria-label="下一轮" title="下一轮">→</button>
@@ -209,7 +209,7 @@
           </div>
           <div class="table-wrap">
             <table class="schedule-table">
-              <thead><tr><th>#</th><th>打扫位置</th><th>工作内容</th><th>姓名</th><th>人员编号</th></tr></thead>
+              <thead><tr><th>#</th><th>打扫位置</th><th>工作内容</th><th>姓名</th><th>序号</th></tr></thead>
               <tbody id="scheduleBody"></tbody>
             </table>
           </div>
@@ -218,9 +218,9 @@
         <aside class="side-stack">
           <section class="rule-card">
             <h2>轮换说明</h2>
-            <p>姓名按轮次和人员编号自动匹配，每切换一轮，人员顺序整体前移一位。</p>
+            <p>姓名按轮次和人员序号自动匹配，每切换一轮，人员顺序整体前移一位。</p>
             <div class="formula">序号 = MOD(轮次 + 任务序号 × 2, 人员数)<br>余数 0 按人员数处理</div>
-            <ul class="rule-list"><li>当前任务按 1 到 7 编号</li><li>人员序号是唯一匹配键</li><li>上一轮与下一轮会立即重算</li></ul>
+            <ul class="rule-list"><li>当前任务序号为 1 到 7</li><li>人员序号是唯一匹配键</li><li>上一轮与下一轮会立即重算</li></ul>
           </section>
           <section class="card info-card">
             <div class="card-head" style="padding:0 0 8px"><div><div class="card-kicker">Saved state</div><h2>保存状态</h2></div></div>
@@ -233,17 +233,17 @@
       </section>
 
       <section class="edit-section card edit-card">
-        <div class="card-head"><div><div class="card-kicker">Roster</div><h2>人员信息</h2><p>人员编号用于轮换匹配，宿舍位置用于显示负责人所在位置。</p></div></div>
+        <div class="card-head"><div><div class="card-kicker">Roster</div><h2>人员信息</h2><p>人员序号用于轮换匹配，室位信息用于显示负责人所在位置。</p></div></div>
         <p class="hint">修改后先保存在本机草稿，再点击“保存本轮”写入小主机。若多人同时修改，保存时会提示重新加载最新版本。</p>
         <div class="table-wrap">
-          <table class="edit-table"><thead><tr><th>编号</th><th>侧别</th><th>床位</th><th>姓名</th><th>原分工</th><th>补充说明</th></tr></thead><tbody id="rosterBody"></tbody></table>
+          <table class="edit-table"><thead><tr><th>序号</th><th>侧别</th><th>床位</th><th>姓名</th><th>原分工</th><th>补充说明</th></tr></thead><tbody id="rosterBody"></tbody></table>
         </div>
       </section>
 
       <section class="edit-section card edit-card">
         <div class="card-head"><div><div class="card-kicker">Tasks</div><h2>清洁位置与工作内容</h2><p>排班结果中的位置名称和工作内容来自这里。</p></div></div>
         <div class="table-wrap">
-          <table class="edit-table"><thead><tr><th>编号</th><th>清洁位置</th><th>工作内容</th></tr></thead><tbody id="taskBody"></tbody></table>
+          <table class="edit-table"><thead><tr><th>序号</th><th>打扫位置</th><th>工作内容</th></tr></thead><tbody id="taskBody"></tbody></table>
         </div>
       </section>
     </main>
@@ -351,7 +351,7 @@
         if (person) { const location = document.createElement('span'); location.className = 'location'; location.textContent = formatLocation(person); assigneeCell.appendChild(location); }
         assignee.appendChild(assigneeCell);
         row.appendChild(assignee);
-        const keyCell = document.createElement('td'); const chip = document.createElement('span'); chip.className = 'key-chip'; chip.textContent = `编号 ${key}`; keyCell.appendChild(chip); row.appendChild(keyCell);
+        const keyCell = document.createElement('td'); const chip = document.createElement('span'); chip.className = 'key-chip'; chip.textContent = String(key); keyCell.appendChild(chip); row.appendChild(keyCell);
         body.appendChild(row);
       }
     }
