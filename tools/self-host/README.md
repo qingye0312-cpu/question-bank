@@ -76,7 +76,7 @@ sh tools/self-host/deploy-fastdownload.sh
 https://qbank.acharrystar.top:8013/dormitory
 ```
 
-页面只使用人员序号、卫生区域和轮次偏移计算负责人，支持上一轮、下一轮、编辑名册与卫生区域说明。保存内容写入服务器 `QBANK_STORAGE_ROOT/dormitory-state.json`，页面同时保留浏览器草稿用于断网恢复。
+页面只使用人员序号、清洁位置和轮次偏移计算负责人，主视图仅展示本轮安排，支持上一轮、下一轮和保存本轮。名册与清洁位置配置仍由服务端数据层保留，保存内容写入服务器 `QBANK_STORAGE_ROOT/dormitory-state.json`，页面同时保留浏览器草稿用于断网恢复。
 
 TURN 共享密钥由安装器保存在 `/etc/turnserver-auth.secret`；快速下载安装器会从现有服务配置中保留 TURN 设置。
 
