@@ -68,15 +68,17 @@ sh tools/self-host/install-turnserver.sh
 sh tools/self-host/deploy-fastdownload.sh
 ```
 
-## 宿舍卫生轮班
+## 宿舍轮班独立项目
 
-确定性轮班页面随 `qbank-auth` 自托管服务发布，入口为：
+宿舍卫生确定性轮班网页已迁移到独立项目 `/Users/star/GitHubProjects/宿舍轮班/`。网页、默认数据和轮班状态处理器由该项目维护；本仓库只在自托管打包时读取它们并放入发布包中的 `dormitory/` 目录。
 
-```text
-https://qbank.acharrystar.top:8013/dormitory
+默认读取路径是题库仓库的同级目录。目录位置变化时，在构建前设置：
+
+```sh
+QBANK_DORMITORY_PROJECT=/path/to/宿舍轮班 pnpm build:self-host
 ```
 
-页面只使用人员序号、清洁位置和轮次偏移计算负责人，主视图仅展示本轮安排，支持上一轮、下一轮和保存本轮。名册与清洁位置配置仍由服务端数据层保留，保存内容写入服务器 `QBANK_STORAGE_ROOT/dormitory-state.json`，页面同时保留浏览器草稿用于断网恢复。
+生产入口仍为 `https://qbank.acharrystar.top:8013/dormitory`，状态文件仍写入服务器 `QBANK_STORAGE_ROOT/dormitory-state.json`。
 
 TURN 共享密钥由安装器保存在 `/etc/turnserver-auth.secret`；快速下载安装器会从现有服务配置中保留 TURN 设置。
 
