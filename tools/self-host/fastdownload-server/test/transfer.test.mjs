@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import { RTCPeerConnection } from 'werift';
-import { createFastDownloadServer, createTurnIceServer, parseIcePortRange } from '../server.mjs';
+import { createFastDownloadServer, createTurnIceServer, parseIceAddress, parseIcePortRange } from '../server.mjs';
 
 test('TURN credentials use the shared secret and expire after the configured lifetime', () => {
   const nowMs = 1_700_000_000_000;
@@ -21,10 +21,18 @@ test('ICE port range is optional and validated', () => {
   assert.throws(() => parseIcePortRange('invalid'), /ICE/);
 });
 
+test('public ICE address accepts IPv4 and rejects other values', () => {
+  assert.equal(parseIceAddress(''), undefined);
+  assert.equal(parseIceAddress('113.200.174.126'), '113.200.174.126');
+  assert.throws(() => parseIceAddress('192.168.100.250/24'), /IPv4/);
+  assert.throws(() => parseIceAddress('2001:db8::1'), /IPv4/);
+});
+
 test('allowTurn false produces an answer without TURN relay candidates', async t => {
   const serverInstance = createFastDownloadServer({
     allowedOrigins: new Set(['http://127.0.0.1']),
     iceUrls: [],
+    mappedIceAddress: '203.0.113.10',
     turnIceUrls: ['turn:turn.example.test:3478?transport=tcp'],
     turnSecret: 'test-secret',
     assetLoader: async () => ({
@@ -58,6 +66,7 @@ test('allowTurn false produces an answer without TURN relay candidates', async t
   const body = await response.json();
   assert.equal(body.answer?.type, 'answer');
   assert.doesNotMatch(body.answer.sdp, /\styp relay\s/);
+  assert.match(body.answer.sdp, / 203\.0\.113\.10 \d+ typ srflx /);
 });
 
 test('the offer endpoint streams a package over a peer DataChannel with bounded acknowledgements', async t => {

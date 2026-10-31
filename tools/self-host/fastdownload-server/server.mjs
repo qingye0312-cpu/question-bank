@@ -2,6 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { createHmac } from 'node:crypto';
 import { realpathSync } from 'node:fs';
+import { isIP } from 'node:net';
 import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import { RTCPeerConnection } from 'werift';
@@ -26,6 +27,7 @@ const turnUrls = (process.env.QBANK_FASTDOWNLOAD_TURN_URLS || '')
 const turnSharedSecret = process.env.QBANK_FASTDOWNLOAD_TURN_SECRET || '';
 const turnCredentialTtlSec = Number(process.env.QBANK_FASTDOWNLOAD_TURN_TTL_SECONDS || 3600);
 const icePortRange = parseIcePortRange(process.env.QBANK_FASTDOWNLOAD_ICE_PORT_RANGE || '');
+const publicIceAddress = parseIceAddress(process.env.QBANK_FASTDOWNLOAD_PUBLIC_ICE_ADDRESS || '');
 const allowedOrigins = new Set((process.env.QBANK_FASTDOWNLOAD_ALLOWED_ORIGINS || 'https://qbank.acharrystar.top:8013')
   .split(',').map(value => value.trim()).filter(Boolean));
 
@@ -74,6 +76,29 @@ export function parseIcePortRange(value) {
     throw new Error('ICE 端口范围无效');
   }
   return range;
+}
+
+export function parseIceAddress(value) {
+  const address = String(value || '').trim();
+  if (!address) return undefined;
+  if (isIP(address) !== 4) throw new Error('公网 ICE 地址必须是 IPv4 地址');
+  return address;
+}
+
+function addMappedIceCandidates(sdp, publicAddress) {
+  if (!publicAddress || typeof sdp !== 'string') return sdp;
+  const lines = sdp.split(/\r?\n/);
+  const mapped = [];
+  for (const line of lines) {
+    const match = /^a=candidate:([^ ]+) 1 udp (\d+) (\d+(?:\.\d+){3}) (\d+) typ host(.*)$/.exec(line);
+    if (!match || mapped.some(candidate => candidate.endsWith(` ${publicAddress} ${match[4]} typ srflx`))) continue;
+    mapped.push(`a=candidate:${match[1]}-public 1 udp 1679818751 ${publicAddress} ${match[4]} typ srflx raddr ${match[3]} rport ${match[4]}${match[5]}`);
+  }
+  if (!mapped.length) return sdp;
+  const end = lines.findIndex(line => line === 'a=end-of-candidates');
+  if (end >= 0) lines.splice(end, 0, ...mapped);
+  else lines.push(...mapped);
+  return `${lines.join('\r\n').replace(/\r?\n*$/, '')}\r\n`;
 }
 
 function caddyRequest(path, method = 'GET') {
@@ -284,6 +309,7 @@ export function createFastDownloadServer({
   turnSecret = turnSharedSecret,
   turnTtlSec = turnCredentialTtlSec,
   portRange = icePortRange,
+  mappedIceAddress = publicIceAddress,
   assetLoader = loadArtifact,
   assetOpener = path => caddyRequest(path),
 } = {}) {
@@ -323,7 +349,8 @@ export function createFastDownloadServer({
           timer.unref?.();
         }),
       ]).finally(() => clearTimeout(timer));
-      json(res, 200, { answer });
+      const answerPayload = { type: answer.type, sdp: addMappedIceCandidates(answer.sdp, mappedIceAddress) };
+      json(res, 200, { answer: answerPayload });
     } catch (error) {
       if (peer) await peer.close();
       json(res, error.status || 500, { error: error.status ? error.message : '暂时无法建立直连，请使用普通下载' });
