@@ -2,7 +2,7 @@ import {readDraftFile} from './draft-repository';
 import {resultName,sha256} from '../core/intake';
 import {LocalBank, buildPostingsFromLines} from '../core/search';
 import {readLocal,updateLocal,createIds} from './intake-store';
-import {cachedQuestionFile,cloudCatalog,restoreCatalog} from './sync';
+import {cachedQuestionFile,cachePreparedBank,cloudCatalog,restoreCatalog} from './sync';
 import {combineLayers,type SyncQuestion} from '../core/sync';
 
 export type Manifest = {
@@ -52,11 +52,15 @@ export function loadBank(id=activeBankId()):Promise<BankBundle>{
     if(!cached&&cloudCatalog().some(b=>b.bank_id===id)&&!local.banks.some(b=>b.id===id))
       throw new Error('此云端题库尚未下载，联网后点击上方同步提示重试');
     if(cached){
-      const lines=(cached.questionFile.questions||[]).map(q=>JSON.stringify({...q,cloud_layer:'formal'}));
+      const lines=cached.prepared?.lines||(cached.questionFile.questions||[]).map(q=>JSON.stringify({...q,cloud_layer:'formal'}));
+      const postings=cached.prepared?.postings||await buildPostingsFromLines(lines);
       bundle={manifest:{schema_version:'1.0',bank_id:id,name:cached.manifest.name,merged_at:cached.manifest.merged_at,release_name:cached.manifest.release_name,release_id:cached.manifest.question_file_sha256,release_version:cached.manifest.release_version,question_count:lines.length},
-        bank:new LocalBank(lines,{schema_version:'qbank-index-1',release_id:cached.manifest.question_file_sha256,question_count:lines.length,postings:await buildPostingsFromLines(lines)})};
+        bank:new LocalBank(lines,{schema_version:'qbank-index-1',release_id:cached.manifest.question_file_sha256,question_count:lines.length,postings})};
+      if(!cached.prepared&&typeof cachePreparedBank==='function'){
+        await cachePreparedBank(id,cached.manifest,lines,postings).catch(()=>false);
+      }
     }
-    const formal=Array.from({length:bundle.bank.count},(_,i)=>bundle.bank.question(i)) as unknown as SyncQuestion[];
+    const formal=(cached?.questionFile.questions||Array.from({length:bundle.bank.count},(_,i)=>bundle.bank.question(i))) as unknown as SyncQuestion[];
     const drafts=await readDraftFile(id),ids=new Set(drafts.map(r=>r.id));
     const localBank=bundle.manifest.release_id==='local';
     const workingEntries=local.entries.filter(e=>e.bankId===id&&(localBank||e.uploadStatus==='pending'));
