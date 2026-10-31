@@ -45,15 +45,6 @@ function bodyOf(req) {
   });
 }
 
-function resolveDormitoryFiles(settings) {
-  const packagedRoot = path.join(__dirname, 'dormitory');
-  if (fs.existsSync(path.join(packagedRoot, 'dormitory.cjs'))) {
-    return { handlerPath: path.join(packagedRoot, 'dormitory.cjs'), siteRoot: path.join(packagedRoot, 'web') };
-  }
-  const projectRoot = path.resolve(settings.QBANK_DORMITORY_PROJECT || path.join(__dirname, '../../../宿舍轮班'));
-  return { handlerPath: path.join(projectRoot, 'src/dormitory.cjs'), siteRoot: path.join(projectRoot, 'web') };
-}
-
 function createLocalServer({ env = process.env } = {}) {
   const fileEnv = loadEnvFile(env.QBANK_ENV_FILE);
   const settings = { ...fileEnv, ...env };
@@ -65,18 +56,12 @@ function createLocalServer({ env = process.env } = {}) {
     validateStandardQuestion,
     parseModelReply,
   });
-  const dormitoryFiles = resolveDormitoryFiles(settings);
-  const { createDormitoryHandler } = require(dormitoryFiles.handlerPath);
-  const dormitory = createDormitoryHandler({
-    siteRoot: dormitoryFiles.siteRoot,
-    stateFile: settings.QBANK_DORMITORY_STATE_FILE || path.join(settings.QBANK_STORAGE_ROOT || '/var/lib/qbank-auth', 'dormitory-state.json'),
-  });
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
       const body = req.method === 'GET' || req.method === 'HEAD' ? '' : await bodyOf(req);
       const event = { httpMethod: req.method, path: url.pathname, headers: req.headers, body };
-      const response = await dormitory(event) || await handler(event);
+      const response = await handler(event);
       res.statusCode = response.statusCode;
       for (const [key, value] of Object.entries(response.headers || {})) res.setHeader(key, value);
       res.end(response.body || '');

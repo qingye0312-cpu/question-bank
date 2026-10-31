@@ -40,11 +40,3 @@ GitHub 相关活动通过已配置的 Clash Verge `7897` 端口执行，不自�
 | `102` | `qbank-proxy` | `192.168.100.251` | 代理容器；Mihomo `7890` 端口供容器 `101` 拉取 GitHub Release，网页控制台为 `http://192.168.100.251:9090/ui/`，订阅每 3 小时自动刷新。 |
 
 - 管理容器时从 PVE 主机使用 `pct exec <容器号> -- ...`；不要进入 `100` 找题库服务，也不要把 `102` 的代理端口直接暴露到公网。
-
-## 宿舍轮班独立项目
-
-- 宿舍卫生确定性轮班网页的源码归属 `/Users/star/GitHubProjects/宿舍轮班/`：网页在 `web/`，轮班处理器和默认数据在 `src/`，本地状态在被忽略的 `data/`。
-- 题库仓库不再跟踪宿舍轮班网页、默认数据和状态处理器源码。`scripts/build-self-host.mjs` 只在构建时从该项目读取并打包到发布包的 `dormitory/` 目录。
-- 默认读取路径是题库仓库的同级目录；位置变化时使用 `QBANK_DORMITORY_PROJECT=/path/to/宿舍轮班`。不要把源码复制回 `cloud/qbank-auth/` 或 `tools/self-host/`。
-- 新项目的本地说明和协作约定见 `/Users/star/GitHubProjects/宿舍轮班/README.md` 与 `/Users/star/GitHubProjects/宿舍轮班/AGENTS.md`。
-- 生产入口仍为 `https://qbank.acharrystar.top:8013/dormitory`，部署目标仍是 `qbank-pve` 的容器 `101`；不要改用 `qbank-frps` 的 `22` 端口或 `qbank-proxy` 容器。
