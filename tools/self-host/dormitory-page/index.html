@@ -87,7 +87,7 @@
     .description { max-width: 640px; color: var(--muted); }
     .assignee { color: var(--teal-dark); font-weight: 800; white-space: nowrap; }
     .assignee-cell { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
-    .location { margin-top: 0; color: var(--muted); font-size: 11px; white-space: nowrap; }
+    .location { margin-top: 0; color: var(--muted); font-size: 4.4px; white-space: nowrap; }
     .key-chip { display: inline-flex; padding: 3px 7px; border-radius: 999px; color: #7b5a2f; background: #fff3e4; font-size: 11px; font-weight: 750; white-space: nowrap; }
     .empty-state { padding: 28px 22px; color: var(--muted); font-size: 13px; }
 
@@ -158,7 +158,7 @@
       .description { max-width: none; overflow-wrap: anywhere; font-size: 20px; line-height: 1.35; }
       .assignee-cell { gap: 3px; min-width: 0; overflow: hidden; }
       .assignee { min-width: 0; overflow: hidden; font-size: 20px; line-height: 1.25; text-overflow: ellipsis; }
-      .location { flex: 0 0 auto; margin-top: 0; font-size: 16px; line-height: 1.15; }
+      .location { flex: 0 0 auto; margin-top: 0; font-size: 6.4px; line-height: 1.15; }
       .key-chip { padding: 2px 5px; font-size: 16px; }
     }
     @media (max-width: 680px) and (max-height: 720px) {
@@ -209,7 +209,7 @@
           </div>
           <div class="table-wrap">
             <table class="schedule-table">
-              <thead><tr><th>#</th><th>清洁位置</th><th>工作内容</th><th>负责人</th><th>人员编号</th></tr></thead>
+              <thead><tr><th>#</th><th>打扫位置</th><th>工作内容</th><th>姓名</th><th>人员编号</th></tr></thead>
               <tbody id="scheduleBody"></tbody>
             </table>
           </div>
@@ -218,7 +218,7 @@
         <aside class="side-stack">
           <section class="rule-card">
             <h2>轮换说明</h2>
-            <p>负责人按轮次和人员编号自动匹配，每切换一轮，人员顺序整体前移一位。</p>
+            <p>姓名按轮次和人员编号自动匹配，每切换一轮，人员顺序整体前移一位。</p>
             <div class="formula">序号 = MOD(轮次 + 任务序号 × 2, 人员数)<br>余数 0 按人员数处理</div>
             <ul class="rule-list"><li>当前任务按 1 到 7 编号</li><li>人员序号是唯一匹配键</li><li>上一轮与下一轮会立即重算</li></ul>
           </section>
