@@ -319,7 +319,7 @@
       });
     }
     function formatLocation(person) {
-      const side = person.side === '左' || person.side === '右' ? `${person.side}侧` : person.side;
+      const side = person.side === '左' || person.side === '右' ? `${person.side}室` : person.side;
       return `${side} · ${person.bed}床`;
     }
     function addCell(row, value, className = '') {

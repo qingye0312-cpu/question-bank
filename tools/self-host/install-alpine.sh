@@ -86,7 +86,9 @@ chmod 755 /etc/init.d/qbank-auth
 chown -R qbank:qbank "$DATA_ROOT" /var/log/qbank-auth
 if [ -d /run/openrc ] && command -v rc-update >/dev/null 2>&1; then
   rc-update add qbank-auth default >/dev/null 2>&1 || true
-  rc-service qbank-auth restart >/dev/null 2>&1 || true
+  rc-service qbank-auth stop >/dev/null 2>&1 || true
+  rc-service qbank-auth zap >/dev/null 2>&1 || true
+  rc-service qbank-auth start >/dev/null 2>&1 || true
 fi
 
 echo "installed release: $release"
