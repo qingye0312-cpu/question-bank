@@ -68,6 +68,16 @@ sh tools/self-host/install-turnserver.sh
 sh tools/self-host/deploy-fastdownload.sh
 ```
 
+## 宿舍卫生轮班
+
+确定性轮班页面随 `qbank-auth` 自托管服务发布，入口为：
+
+```text
+https://qbank.acharrystar.top:8013/dormitory
+```
+
+页面只使用人员序号、卫生区域和轮次偏移计算负责人，支持上一轮、下一轮、编辑名册与卫生区域说明。保存内容写入服务器 `QBANK_STORAGE_ROOT/dormitory-state.json`，页面同时保留浏览器草稿用于断网恢复。
+
 TURN 共享密钥由安装器保存在 `/etc/turnserver-auth.secret`；快速下载安装器会从现有服务配置中保留 TURN 设置。
 
 发布前在服务器准备：

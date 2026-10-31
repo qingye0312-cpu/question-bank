@@ -10,14 +10,15 @@ const output = path.join(root, 'artifacts/self-host/qbank-auth');
 const sourcePackage = JSON.parse(await fs.readFile(path.join(source, 'package.json'), 'utf8'));
 const version = sourcePackage.version;
 if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) throw new Error(`无效的自托管服务版本号：${version}`);
-const files = ['service.cjs', 'workflow.cjs', 'operations.cjs', 'codec.cjs', 'catalog.cjs', 'common.cjs', 'access.cjs', 'password.cjs',
+const files = ['service.cjs', 'workflow.cjs', 'operations.cjs', 'codec.cjs', 'catalog.cjs', 'common.cjs', 'access.cjs', 'password.cjs', 'dormitory.cjs', 'dormitory-defaults.cjs',
   'config.cjs', 'auth.cjs', 'submission.cjs', 'projection.cjs', 'fs-store.cjs', 'local-server.cjs', 'intake.cjs', 'seed-bank.cjs','repair-bank-status.cjs',
-  'quality-repair.cjs','repair-bank-quality.cjs'];
+  'quality-repair.cjs','repair-bank-quality.cjs', 'dormitory-page/index.html'];
 
 await fs.rm(output, { recursive: true, force: true });
 await fs.mkdir(output, { recursive: true });
 for (const name of files) {
   const from = name === 'intake.cjs' ? null
+    : name === 'dormitory-page/index.html' ? path.join(root, 'tools/self-host', name)
     : ['seed-bank.cjs','repair-bank-status.cjs','repair-bank-quality.cjs'].includes(name) ? path.join(root, 'tools/self-host', name) : path.join(source, name);
   if (name === 'intake.cjs') {
     const sourceText = await fs.readFile(path.join(root, 'desktop/shared/intake.ts'), 'utf8');
@@ -26,7 +27,9 @@ for (const name of files) {
     }).outputText);
     continue;
   }
-  try { await fs.copyFile(from, path.join(output, name)); }
+  const destination = path.join(output, name);
+  await fs.mkdir(path.dirname(destination), { recursive: true });
+  try { await fs.copyFile(from, destination); }
   catch (error) { throw error; }
 }
 await fs.writeFile(path.join(output, 'package.json'), JSON.stringify({

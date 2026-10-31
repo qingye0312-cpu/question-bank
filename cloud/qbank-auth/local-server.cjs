@@ -4,8 +4,10 @@
 // It deliberately has no framework or third-party runtime dependency.
 const http = require('node:http');
 const fs = require('node:fs');
+const path = require('node:path');
 const { createHandler } = require('./service.cjs');
 const { createFileStore } = require('./fs-store.cjs');
+const { createDormitoryHandler } = require('./dormitory.cjs');
 const { LIMITS } = require('./common.cjs');
 const { parseDelta, validateStandardQuestion, parseModelReply } = require('./intake.cjs');
 
@@ -55,12 +57,16 @@ function createLocalServer({ env = process.env } = {}) {
     validateStandardQuestion,
     parseModelReply,
   });
+  const dormitory = createDormitoryHandler({
+    siteRoot: path.join(__dirname, 'dormitory-page'),
+    stateFile: settings.QBANK_DORMITORY_STATE_FILE || path.join(settings.QBANK_STORAGE_ROOT || '/var/lib/qbank-auth', 'dormitory-state.json'),
+  });
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
       const body = req.method === 'GET' || req.method === 'HEAD' ? '' : await bodyOf(req);
       const event = { httpMethod: req.method, path: url.pathname, headers: req.headers, body };
-      const response = await handler(event);
+      const response = await dormitory(event) || await handler(event);
       res.statusCode = response.statusCode;
       for (const [key, value] of Object.entries(response.headers || {})) res.setHeader(key, value);
       res.end(response.body || '');

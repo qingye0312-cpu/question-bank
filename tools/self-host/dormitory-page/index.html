@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f1f2e">
+  <title>宿舍卫生轮班</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #142332;
+      --muted: #687786;
+      --line: #dbe4e9;
+      --paper: #f5f7f6;
+      --card: rgba(255, 255, 255, .92);
+      --navy: #0f1f2e;
+      --teal: #167e7b;
+      --teal-dark: #0d5f5c;
+      --amber: #d78b42;
+      --shadow: 0 18px 42px rgba(27, 47, 61, .09);
+      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; color: var(--ink); background: radial-gradient(circle at 8% 0%, #e5f2ef 0, transparent 32rem), var(--paper); }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .shell { width: min(1420px, calc(100% - 32px)); margin: 0 auto; padding: 24px 0 42px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 26px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; color: #fff; background: var(--navy); font-size: 21px; font-weight: 750; box-shadow: 0 8px 18px rgba(15, 31, 46, .16); }
+    .brand-name { font-size: 16px; font-weight: 800; letter-spacing: .02em; }
+    .brand-subtitle { margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .server-pill { display: flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: rgba(255, 255, 255, .72); font-size: 12px; white-space: nowrap; }
+    .server-dot { width: 7px; height: 7px; border-radius: 50%; background: #d78b42; }
+    .server-pill.online .server-dot { background: #2ca67a; }
+
+    .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; margin-bottom: 22px; }
+    .eyebrow { margin: 0 0 9px; color: var(--teal-dark); font-size: 12px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+    h1 { margin: 0; color: var(--navy); font-size: clamp(30px, 4vw, 52px); line-height: 1.05; letter-spacing: -.045em; }
+    .hero-copy { max-width: 650px; margin: 12px 0 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+    .hero-meta { display: flex; align-items: flex-end; gap: 12px; }
+    .round-card { min-width: 142px; padding: 15px 16px; border-radius: 18px; color: #fff; background: var(--navy); box-shadow: var(--shadow); }
+    .round-card small { display: block; color: #aec0ca; font-size: 11px; letter-spacing: .09em; }
+    .round-card strong { display: block; margin-top: 3px; font-size: 30px; line-height: 1; }
+
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; }
+    .toolbar-spacer { flex: 1; }
+    .button { min-height: 42px; padding: 0 15px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: #fff; transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease, background .18s ease; }
+    .button:hover { border-color: #aabfc6; transform: translateY(-1px); box-shadow: 0 8px 18px rgba(27, 47, 61, .08); }
+    .button:focus-visible, input:focus-visible { outline: 3px solid rgba(22, 126, 123, .2); outline-offset: 2px; }
+    .button.primary { color: #fff; border-color: var(--teal); background: var(--teal); }
+    .button.primary:hover { border-color: var(--teal-dark); background: var(--teal-dark); }
+    .button[disabled] { cursor: wait; opacity: .6; transform: none; }
+    .round-input { display: flex; align-items: center; gap: 8px; padding: 0 11px 0 14px; min-height: 42px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+    .round-input label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .round-input input { width: 74px; padding: 5px 7px; border: 0; color: var(--navy); background: transparent; font-weight: 800; text-align: right; }
+    .save-status { color: var(--muted); font-size: 12px; }
+    .save-status.ok { color: #287b5f; }
+    .save-status.warn { color: #a76827; }
+    .save-status.error { color: #a13d3d; }
+
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
+    .card { border: 1px solid rgba(219, 228, 233, .92); border-radius: 22px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 20px 22px 14px; }
+    .card-head h2 { margin: 0; color: var(--navy); font-size: 17px; letter-spacing: -.02em; }
+    .card-head p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .card-kicker { color: var(--teal-dark); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 12px 14px; border-top: 1px solid #edf1f2; text-align: left; vertical-align: top; }
+    th { color: var(--muted); background: #fbfcfc; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+    td { font-size: 13px; line-height: 1.5; }
+    .schedule-table th:first-child, .schedule-table td:first-child { padding-left: 22px; }
+    .schedule-table th:last-child, .schedule-table td:last-child { padding-right: 22px; }
+    .index-badge { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; color: #fff; background: var(--navy); font-size: 12px; font-weight: 800; }
+    .area { color: var(--navy); font-weight: 750; }
+    .description { max-width: 420px; color: var(--muted); }
+    .assignee { color: var(--teal-dark); font-weight: 800; white-space: nowrap; }
+    .location { margin-top: 3px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+    .key-chip { display: inline-flex; padding: 3px 7px; border-radius: 999px; color: #7b5a2f; background: #fff3e4; font-size: 11px; font-weight: 750; white-space: nowrap; }
+    .empty-state { padding: 28px 22px; color: var(--muted); font-size: 13px; }
+
+    .side-stack { display: grid; gap: 18px; }
+    .rule-card { padding: 20px; border-radius: 22px; color: #fff; background: linear-gradient(145deg, #163444, #0f1f2e 78%); box-shadow: var(--shadow); }
+    .rule-card h2 { margin: 0; font-size: 16px; }
+    .rule-card p { margin: 9px 0 0; color: #b9cad0; font-size: 12px; line-height: 1.65; }
+    .formula { margin: 16px 0; padding: 12px 13px; border: 1px solid rgba(210, 237, 233, .16); border-radius: 13px; color: #d9f2ed; background: rgba(255, 255, 255, .07); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.6; }
+    .rule-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .rule-list li { display: flex; gap: 8px; color: #d9e7eb; font-size: 12px; line-height: 1.45; }
+    .rule-list li::before { content: ""; flex: 0 0 6px; width: 6px; height: 6px; margin-top: 6px; border-radius: 50%; background: #7bd3be; }
+    .info-card { padding: 20px; }
+    .info-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #edf1f2; font-size: 12px; }
+    .info-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .info-row span:first-child { color: var(--muted); }
+    .info-row strong { color: var(--navy); text-align: right; }
+
+    .edit-section { margin-top: 18px; }
+    .edit-card .card-head { padding-bottom: 16px; }
+    .edit-table { min-width: 820px; }
+    .edit-table th, .edit-table td { padding-top: 9px; padding-bottom: 9px; }
+    .edit-table th:first-child, .edit-table td:first-child { padding-left: 22px; }
+    .edit-table th:last-child, .edit-table td:last-child { padding-right: 22px; }
+    .edit-input { width: 100%; min-width: 74px; padding: 8px 9px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: #fff; }
+    .edit-input:focus { border-color: var(--teal); }
+    .serial-cell { color: var(--muted); font-weight: 800; }
+    .note-cell { min-width: 260px; }
+    .hint { margin: 0 22px 18px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+    footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 22px; color: var(--muted); font-size: 11px; }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .side-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 680px) {
+      .shell { width: min(100% - 20px, 1420px); padding-top: 15px; }
+      .topbar { margin-bottom: 22px; }
+      .server-pill { display: none; }
+      .hero { grid-template-columns: 1fr; gap: 14px; }
+      .hero-meta { align-items: stretch; }
+      .round-card { min-width: 0; flex: 1; }
+      .toolbar { align-items: stretch; }
+      .toolbar-spacer { display: none; }
+      .round-input { flex: 1; }
+      .button { flex: 1; }
+      .save-status { flex-basis: 100%; }
+      .side-stack { grid-template-columns: 1fr; }
+      .card-head { padding-left: 16px; padding-right: 16px; }
+      .schedule-table th:first-child, .schedule-table td:first-child { padding-left: 16px; }
+      .schedule-table th:last-child, .schedule-table td:last-child { padding-right: 16px; }
+      footer { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">排</div>
+        <div>
+          <div class="brand-name">宿舍卫生轮班</div>
+          <div class="brand-subtitle">确定性轮换 · 可保存的值日安排</div>
+        </div>
+      </div>
+      <div id="serverPill" class="server-pill"><span class="server-dot"></span><span id="serverText">正在连接小主机</span></div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div>
+          <p class="eyebrow">Dormitory duty roster</p>
+          <h1>本轮卫生安排</h1>
+          <p class="hero-copy">按人员序号和轮次偏移计算负责人。每个区域都会得到一位负责人，上一轮和下一轮可以手动切换，保存后其他设备也能读取同一份安排。</p>
+        </div>
+        <div class="hero-meta">
+          <div class="round-card"><small>当前轮次</small><strong id="roundValue">—</strong></div>
+        </div>
+      </section>
+
+      <section class="toolbar" aria-label="轮次操作">
+        <button id="previousButton" class="button" type="button">← 上一轮</button>
+        <button id="nextButton" class="button" type="button">下一轮 →</button>
+        <div class="round-input"><label for="roundInput">轮次偏移</label><input id="roundInput" inputmode="numeric" type="number" step="1" aria-label="轮次偏移"></div>
+        <span class="toolbar-spacer"></span>
+        <button id="saveButton" class="button primary" type="button">保存安排</button>
+        <span id="saveStatus" class="save-status" role="status">正在加载</span>
+      </section>
+
+      <section class="layout">
+        <article class="card">
+          <div class="card-head">
+            <div><div class="card-kicker">Current round</div><h2>负责区域与负责人</h2><p>负责人序号来自当前轮次，说明文字来自卫生区域配置。</p></div>
+          </div>
+          <div class="table-wrap">
+            <table class="schedule-table">
+              <thead><tr><th>#</th><th>负责区域</th><th>工作说明</th><th>负责人</th><th>匹配序号</th></tr></thead>
+              <tbody id="scheduleBody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <aside class="side-stack">
+          <section class="rule-card">
+            <h2>轮换规则</h2>
+            <p>这是 Excel 中 D22:D28 的确定性计算，轮次每变化 1，所有负责人序号同步移动 1。</p>
+            <div class="formula">序号 = MOD(轮次 + 任务序号 × 2, 人员数)<br>余数 0 按人员数处理</div>
+            <ul class="rule-list"><li>当前任务按 1 到 7 编号</li><li>人员序号是唯一匹配键</li><li>上一轮与下一轮会立即重算</li></ul>
+          </section>
+          <section class="card info-card">
+            <div class="card-head" style="padding:0 0 8px"><div><div class="card-kicker">Saved state</div><h2>数据状态</h2></div></div>
+            <div class="info-row"><span>人员数量</span><strong id="rosterCount">—</strong></div>
+            <div class="info-row"><span>卫生区域</span><strong id="taskCount">—</strong></div>
+            <div class="info-row"><span>服务器版本</span><strong id="revisionValue">—</strong></div>
+            <div class="info-row"><span>最近保存</span><strong id="updatedValue">尚未保存</strong></div>
+          </section>
+        </aside>
+      </section>
+
+      <section class="edit-section card edit-card">
+        <div class="card-head"><div><div class="card-kicker">Roster</div><h2>人员名册</h2><p>序号用于轮换匹配，其他字段可以按需要修订。</p></div></div>
+        <p class="hint">修改后先保存在本机草稿，再点击“保存安排”写入小主机。若多人同时修改，保存时会提示重新加载最新版本。</p>
+        <div class="table-wrap">
+          <table class="edit-table"><thead><tr><th>序号</th><th>小室</th><th>床号</th><th>姓名</th><th>原负责区域</th><th>备注</th></tr></thead><tbody id="rosterBody"></tbody></table>
+        </div>
+      </section>
+
+      <section class="edit-section card edit-card">
+        <div class="card-head"><div><div class="card-kicker">Tasks</div><h2>卫生区域与说明</h2><p>排班结果中的区域名称和工作说明来自这里。</p></div></div>
+        <div class="table-wrap">
+          <table class="edit-table"><thead><tr><th>序号</th><th>负责区域</th><th>工作说明</th></tr></thead><tbody id="taskBody"></tbody></table>
+        </div>
+      </section>
+    </main>
+
+    <footer><span>确定性轮班版 · 不包含随机排序、图片生成和剪贴板操作</span><span>状态会保存到小主机</span></footer>
+  </div>
+
+  <script>
+    const DEFAULT_STATE = {
+      format: 'qbank-dormitory-state-1',
+      rotation: 71,
+      revision: 0,
+      updated_at: null,
+      roster: [
+        { serial: 1, side: '右', bed: 1, name: '尹正洋', area: '小室卫生', note: '' },
+        { serial: 2, side: '右', bed: 2, name: '令星煜', area: '卫生间1（主负责人）', note: '主负责人负责检查公共区域卫生，记录检查结果并汇报' },
+        { serial: 3, side: '右', bed: 3, name: '左文涵', area: '小室卫生', note: '' },
+        { serial: 4, side: '右', bed: 4, name: '韩皓', area: '卫生间2（副负责人）', note: '副负责人负责检查各小室卫生，记录检查结果并汇报' },
+        { serial: 5, side: '中1', bed: 1, name: '吴承羽', area: '小室卫生', note: '' },
+        { serial: 6, side: '中1', bed: 2, name: '张屹鹤', area: '洗手池镜子', note: '水池上方的私人物品清理至水池左下方' },
+        { serial: 7, side: '中1', bed: 3, name: '方霄', area: '小室卫生', note: '' },
+        { serial: 8, side: '中1', bed: 4, name: '张锦华', area: '洗澡间', note: '将所有洗澡间的私人物品清理至水池左下方' },
+        { serial: 9, side: '中2', bed: 1, name: '吴宇康', area: '小室卫生', note: '' },
+        { serial: 10, side: '中2', bed: 2, name: '李籽宣', area: '水池下方地面', note: '' },
+        { serial: 11, side: '左', bed: 1, name: '崔鸣阳', area: '小室卫生', note: '' },
+        { serial: 12, side: '左', bed: 1, name: '郭鸿利', area: '公共走廊', note: '' },
+        { serial: 13, side: '左', bed: 2, name: '周阳哲', area: '小室卫生', note: '' },
+        { serial: 14, side: '左', bed: 4, name: '马博凡', area: '公共区域垃圾倾倒及垃圾桶袋', note: '要在新一周卫生间垃圾桶上套袋' },
+      ],
+      tasks: [
+        { id: 1, area: '卫生间1（主负责人）', description: '主负责人负责卫生间1及卫生检查公共区域卫生' },
+        { id: 2, area: '卫生间2（副负责人）', description: '副负责人负责卫生间2及检查各小室卫生' },
+        { id: 3, area: '洗手池镜子', description: '水池上方的私人物品清理至水池左下方，擦干镜子和洗手池' },
+        { id: 4, area: '洗澡间', description: '将所有洗澡间的私人物品清理至水池左下方同时刷干净地面及四周墙壁和门' },
+        { id: 5, area: '水池下方地面', description: '拖干净地面' },
+        { id: 6, area: '公共走廊', description: '进行清扫和拖地' },
+        { id: 7, area: '公共区域垃圾倾倒及垃圾桶袋', description: '要在新一周卫生间垃圾桶上套袋' },
+      ],
+    };
+    const API_PATH = '/dormitory/api/state';
+    const LOCAL_KEY = 'qbank-dormitory-draft-v1';
+    let state = clone(DEFAULT_STATE);
+    let serverRevision = 0;
+    let loadedFromServer = false;
+
+    function clone(value) { return JSON.parse(JSON.stringify(value)); }
+    function setStatus(message, kind = '') {
+      const element = document.getElementById('saveStatus');
+      element.textContent = message;
+      element.className = `save-status ${kind}`.trim();
+    }
+    function normalizeState(input) {
+      const next = clone(DEFAULT_STATE);
+      if (!input || typeof input !== 'object') return next;
+      if (Number.isSafeInteger(input.rotation)) next.rotation = input.rotation;
+      if (Array.isArray(input.roster) && input.roster.length) next.roster = input.roster.map((item, index) => ({
+        serial: Number.isSafeInteger(item.serial) ? item.serial : index + 1,
+        side: String(item.side || ''), bed: Number.isSafeInteger(item.bed) ? item.bed : 1,
+        name: String(item.name || ''), area: String(item.area || ''), note: String(item.note || ''),
+      }));
+      if (Array.isArray(input.tasks) && input.tasks.length) next.tasks = input.tasks.map((item, index) => ({
+        id: Number.isSafeInteger(item.id) ? item.id : index + 1,
+        area: String(item.area || ''), description: String(item.description || ''),
+      }));
+      next.revision = Number.isSafeInteger(input.revision) ? input.revision : 0;
+      next.updated_at = typeof input.updated_at === 'string' ? input.updated_at : null;
+      return next;
+    }
+    function rememberDraft() {
+      try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ ...state, local_saved_at: new Date().toISOString() })); } catch {}
+    }
+    function markDirty() { rememberDraft(); setStatus('有未保存更改', 'warn'); }
+    function assignmentRows() {
+      const count = state.roster.length;
+      const people = new Map(state.roster.map(person => [person.serial, person]));
+      return state.tasks.map((task, index) => {
+        const raw = state.rotation + (index + 1) * 2;
+        const key = ((raw % count) + count) % count || count;
+        return { task, key, person: people.get(key) };
+      });
+    }
+    function addCell(row, value, className = '') {
+      const cell = document.createElement('td');
+      if (className) cell.className = className;
+      cell.textContent = value;
+      row.appendChild(cell);
+      return cell;
+    }
+    function renderSchedule() {
+      const body = document.getElementById('scheduleBody');
+      body.replaceChildren();
+      for (const { task, key, person } of assignmentRows()) {
+        const row = document.createElement('tr');
+        const number = document.createElement('td');
+        const badge = document.createElement('span'); badge.className = 'index-badge'; badge.textContent = task.id; number.appendChild(badge); row.appendChild(number);
+        addCell(row, task.area, 'area');
+        addCell(row, task.description, 'description');
+        const assignee = document.createElement('td');
+        const name = document.createElement('div'); name.className = 'assignee'; name.textContent = person?.name || '未找到人员'; assignee.appendChild(name);
+        if (person) { const location = document.createElement('div'); location.className = 'location'; location.textContent = `${person.side} · 床 ${person.bed}`; assignee.appendChild(location); }
+        row.appendChild(assignee);
+        const keyCell = document.createElement('td'); const chip = document.createElement('span'); chip.className = 'key-chip'; chip.textContent = `序号 ${key}`; keyCell.appendChild(chip); row.appendChild(keyCell);
+        body.appendChild(row);
+      }
+    }
+    function inputCell(row, value, field, onInput, type = 'text') {
+      const cell = document.createElement('td');
+      const input = document.createElement('input'); input.className = 'edit-input'; input.type = type; input.value = value; input.dataset.field = field;
+      input.addEventListener('input', () => onInput(input.value)); cell.appendChild(input); row.appendChild(cell); return cell;
+    }
+    function renderRoster() {
+      const body = document.getElementById('rosterBody'); body.replaceChildren();
+      state.roster.forEach((person, index) => {
+        const row = document.createElement('tr'); addCell(row, person.serial, 'serial-cell');
+        inputCell(row, person.side, 'side', value => { person.side = value; markDirty(); });
+        inputCell(row, person.bed, 'bed', value => { person.bed = Math.max(1, Number.parseInt(value, 10) || 1); markDirty(); }, 'number');
+        inputCell(row, person.name, 'name', value => { person.name = value; renderSchedule(); markDirty(); });
+        inputCell(row, person.area, 'area', value => { person.area = value; markDirty(); });
+        inputCell(row, person.note, 'note', value => { person.note = value; markDirty(); });
+        body.appendChild(row);
+      });
+    }
+    function renderTasks() {
+      const body = document.getElementById('taskBody'); body.replaceChildren();
+      state.tasks.forEach(task => {
+        const row = document.createElement('tr'); addCell(row, task.id, 'serial-cell');
+        inputCell(row, task.area, 'area', value => { task.area = value; renderSchedule(); markDirty(); });
+        inputCell(row, task.description, 'description', value => { task.description = value; renderSchedule(); markDirty(); });
+        body.appendChild(row);
+      });
+    }
+    function render() {
+      document.getElementById('roundValue').textContent = state.rotation;
+      document.getElementById('roundInput').value = state.rotation;
+      document.getElementById('rosterCount').textContent = `${state.roster.length} 人`;
+      document.getElementById('taskCount').textContent = `${state.tasks.length} 项`;
+      document.getElementById('revisionValue').textContent = loadedFromServer ? `第 ${serverRevision} 版` : '本地草稿';
+      document.getElementById('updatedValue').textContent = state.updated_at ? new Date(state.updated_at).toLocaleString('zh-CN', { hour12: false }) : '尚未保存';
+      renderSchedule(); renderRoster(); renderTasks();
+    }
+    function setServerStatus(online, message) {
+      document.getElementById('serverPill').classList.toggle('online', online);
+      document.getElementById('serverText').textContent = message;
+    }
+    async function loadState() {
+      try {
+        const response = await fetch(API_PATH, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const remote = await response.json(); state = normalizeState(remote); serverRevision = state.revision; loadedFromServer = true; setServerStatus(true, '已连接小主机'); setStatus('已加载服务器数据', 'ok'); render();
+      } catch {
+        setServerStatus(false, '离线草稿模式');
+        try { const draft = JSON.parse(localStorage.getItem(LOCAL_KEY) || ''); state = normalizeState(draft); } catch { state = clone(DEFAULT_STATE); }
+        loadedFromServer = false; setStatus('未连接服务器，使用本地草稿', 'warn'); render();
+      }
+    }
+    async function saveState() {
+      const button = document.getElementById('saveButton'); button.disabled = true; setStatus('正在保存…');
+      try {
+        const response = await fetch(API_PATH, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...state, expected_revision: serverRevision }) });
+        const payload = await response.json();
+        if (response.status === 409) { state = normalizeState(payload.error?.current); serverRevision = state.revision; loadedFromServer = true; render(); setStatus('服务器已有更新，请确认后再次保存', 'error'); return; }
+        if (!response.ok) throw new Error(payload?.error?.message || `HTTP ${response.status}`);
+        state = normalizeState(payload); serverRevision = state.revision; loadedFromServer = true; rememberDraft(); setServerStatus(true, '已连接小主机'); render(); setStatus('已保存到小主机', 'ok');
+      } catch (error) { rememberDraft(); setStatus(`保存失败：${error.message}`, 'error'); }
+      finally { button.disabled = false; }
+    }
+    function shiftRound(delta) { state.rotation += delta; render(); markDirty(); }
+    document.getElementById('previousButton').addEventListener('click', () => shiftRound(-1));
+    document.getElementById('nextButton').addEventListener('click', () => shiftRound(1));
+    document.getElementById('roundInput').addEventListener('change', event => { const value = Number.parseInt(event.target.value, 10); if (Number.isSafeInteger(value)) { state.rotation = value; render(); markDirty(); } });
+    document.getElementById('saveButton').addEventListener('click', saveState);
+    window.addEventListener('beforeunload', rememberDraft);
+    render(); loadState();
+  </script>
+</body>
+</html>
