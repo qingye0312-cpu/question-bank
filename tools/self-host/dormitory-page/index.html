@@ -147,7 +147,7 @@
       .schedule-table, .schedule-table tbody, .schedule-table tr, .schedule-table td { display: block; width: 100%; }
       .schedule-table thead { display: none; }
       .schedule-table tbody { display: grid; gap: clamp(4px, 1.6vw, 6px); padding: 0 clamp(4px, 1.8vw, 6px) clamp(4px, 1.8vw, 6px); }
-      .schedule-table tr { display: grid; width: 100%; min-width: 0; grid-template-columns: 3em max-content minmax(0, 1fr) auto; justify-content: start; gap: 0 clamp(4px, 1.8vw, 7px); padding: clamp(5px, 2.2vw, 8px) clamp(6px, 2.4vw, 9px); border: 1px solid var(--line); border-radius: clamp(9px, 3vw, 12px); background: #fff; }
+      .schedule-table tr { display: grid; width: 100%; min-width: 0; grid-template-columns: max-content max-content minmax(0, 1fr) auto; justify-content: start; gap: 0 clamp(4px, 1.8vw, 7px); padding: clamp(5px, 2.2vw, 8px) clamp(6px, 2.4vw, 9px); border: 1px solid var(--line); border-radius: clamp(9px, 3vw, 12px); background: #fff; }
       .schedule-table td, .schedule-table th { width: auto !important; padding: 0; border: 0; }
       .schedule-table td:first-child { display: none; }
       .schedule-table td:nth-child(2) { grid-column: 3; grid-row: 1; padding: 1px 0 0; min-width: 0; }
@@ -157,7 +157,7 @@
       .area { min-width: 0; overflow-wrap: anywhere; font-size: 22px; line-height: 1.25; }
       .description { max-width: none; overflow-wrap: anywhere; font-size: 20px; line-height: 1.35; }
       .assignee-cell { display: contents; }
-      .assignee { grid-column: 1; grid-row: 1; width: 3em; max-width: 3em; min-width: 3em; overflow: visible; font-size: 20px; line-height: 1.25; text-align: justify; text-align-last: justify; white-space: nowrap; }
+      .assignee { grid-column: 1; grid-row: 1; width: 3em; max-width: 3em; min-width: 3em; margin-right: clamp(5px, 1.5vw, 8px); overflow: visible; font-size: 20px; line-height: 1.25; text-align: justify; text-align-last: justify; white-space: nowrap; }
       .location { grid-column: 2; grid-row: 1; flex: 0 0 auto; margin-top: 0; font-size: clamp(8px, 2.6vw, 10px); line-height: 1.15; }
       .key-chip { padding: 2px 5px; color: #b6a58f; background: #fefbf7; font-size: 16px; }
     }
