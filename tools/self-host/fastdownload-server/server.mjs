@@ -15,7 +15,8 @@ const NEGOTIATION_TIMEOUT_MS = 30_000;
 const HIGH_WATER_BYTES = 1024 * 1024;
 const ACK_BYTES = 1024 * 1024;
 const CHUNK_BYTES = 16 * 1024;
-const MAX_ACTIVE_PEERS = Number(process.env.QBANK_FASTDOWNLOAD_MAX_PEERS || 2);
+const MAX_ACTIVE_PEERS = Number(process.env.QBANK_FASTDOWNLOAD_MAX_PEERS || 8);
+const INITIAL_PEER_TIMEOUT_MS = Number(process.env.QBANK_FASTDOWNLOAD_INITIAL_PEER_TIMEOUT_MS || 30_000);
 const bindHost = process.env.QBANK_FASTDOWNLOAD_BIND_HOST || '127.0.0.1';
 const port = Number(process.env.QBANK_FASTDOWNLOAD_PORT || 8090);
 const caddyHost = process.env.QBANK_FASTDOWNLOAD_CADDY_HOST || 'qbank.acharrystar.top';
@@ -277,7 +278,7 @@ function makePeer(offer, asset, activePeers, assetOpener, iceServers, portRange)
       });
     };
     channel.onopen = () => {
-      armTimeout(60_000);
+      armTimeout(30 * 60_000);
       channel.send(JSON.stringify({
         type: 'metadata',
         filename: asset.filename,
@@ -289,7 +290,7 @@ function makePeer(offer, asset, activePeers, assetOpener, iceServers, portRange)
     channel.onclose = () => { if (!started) void close(); };
   };
   activePeers.add(pc);
-  armTimeout(60_000);
+  armTimeout(INITIAL_PEER_TIMEOUT_MS);
 
   return {
     pc,
@@ -320,7 +321,12 @@ export function createFastDownloadServer({
   ].filter(Boolean);
   const server = http.createServer(async (req, res) => {
     const pathname = new URL(req.url || '/', 'http://127.0.0.1').pathname;
-    if (req.method === 'GET' && pathname === '/health') return json(res, 200, { ok: true, activePeers: activePeers.size });
+    if (req.method === 'GET' && pathname === '/health') return json(res, 200, {
+      ok: true,
+      activePeers: activePeers.size,
+      maxActivePeers: MAX_ACTIVE_PEERS,
+      initialPeerTimeoutMs: INITIAL_PEER_TIMEOUT_MS,
+    });
     if (req.method === 'GET' && pathname === '/fastdownload/api/config') {
       const origin = req.headers.origin;
       if (origin && !origins.has(origin)) return json(res, 403, { error: '来源不受支持' });
