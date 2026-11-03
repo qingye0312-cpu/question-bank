@@ -195,12 +195,39 @@
     }
 
     function summarizeSdp(sdp) {
-      const candidates = String(sdp || '').split(/\r?\n/)
-        .map(line => line.match(/^a=candidate:\S+ \d+ (\S+) (\S+) (\d+) typ (\S+)/))
+      const lines = String(sdp || '').split(/\r?\n/);
+      const rawCandidates = lines.filter(line => /^a=candidate:/i.test(line));
+      const candidates = rawCandidates
+        .map(line => line.match(/^a=candidate:\S+\s+\d+\s+(\S+)\s+(\S+)\s+(\d+)\s+typ\s+(\S+)/i))
         .filter(Boolean)
         .map(match => `${match[4]}:${match[1]}:${maskAddress(match[2])}:${match[3]}`);
       const types = [...new Set(candidates.map(value => value.split(':')[0]))];
-      return `candidates=${candidates.length}; types=${types.join(',') || 'none'}; endpoints=${candidates.slice(0, 8).join(',') || 'none'}`;
+      return `candidateLines=${rawCandidates.length}; parsed=${candidates.length}; types=${types.join(',') || 'none'}; endpoints=${candidates.slice(0, 8).join(',') || 'none'}`;
+    }
+
+    function summarizeCandidate(candidate) {
+      const value = String(candidate?.candidate || '');
+      const match = value.match(/^candidate:\S+\s+\d+\s+(\S+)\s+(\S+)\s+(\d+)\s+typ\s+(\S+)/i);
+      if (!match) return value ? 'unparsed' : 'end';
+      return `${match[4]}:${match[1]}:${maskAddress(match[2])}:${match[3]}`;
+    }
+
+    function appendGatheredCandidates(sdp, candidates) {
+      if (!candidates.length || typeof sdp !== 'string') return sdp;
+      const sections = sdp.split(/(?=^m=)/m);
+      for (const candidate of candidates) {
+        if (!candidate?.candidate || !Number.isInteger(candidate.sdpMLineIndex)) continue;
+        const sectionIndex = candidate.sdpMLineIndex + 1;
+        if (!sections[sectionIndex]) continue;
+        const line = `a=${candidate.candidate}`;
+        const lines = sections[sectionIndex].split(/\r?\n/);
+        if (lines.includes(line)) continue;
+        const endIndex = lines.findIndex(value => value === 'a=end-of-candidates');
+        if (endIndex >= 0) lines.splice(endIndex, 0, line);
+        else lines.push(line);
+        sections[sectionIndex] = lines.join('\r\n');
+      }
+      return sections.join('').replace(/\r?\n*$/, '\r\n');
     }
 
     function describeIceConfig(servers) {
@@ -397,9 +424,23 @@
 
     function waitForDataChannel(peer, channel, timeoutMs, label) {
       if (channel.readyState === 'open') return Promise.resolve();
+      logConnection('DATA_CHANNEL_WAIT', `label=${label}; state=${channel.readyState}; peer=${peer.connectionState}; ice=${peer.iceConnectionState}`);
       return new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => finish(new TransportError(`${label}超时`, 'DATA_CHANNEL_TIMEOUT')), timeoutMs);
+        const timeout = setTimeout(() => {
+          const sctpState = peer.sctp?.state || peer.sctp?.transport?.state || 'unknown';
+          logConnection('DATA_CHANNEL_TIMEOUT_STATE', `label=${label}; channel=${channel.readyState}; peer=${peer.connectionState}; ice=${peer.iceConnectionState}; sctp=${sctpState}`);
+          finish(new TransportError(`${label}超时`, 'DATA_CHANNEL_TIMEOUT'));
+        }, timeoutMs);
         const onOpen = () => finish();
+        let lastState = channel.readyState;
+        const poll = setInterval(() => {
+          if (channel.readyState !== lastState) {
+            lastState = channel.readyState;
+            logConnection('DATA_CHANNEL_STATE', `label=${label}; state=${lastState}; peer=${peer.connectionState}; ice=${peer.iceConnectionState}`);
+          }
+          if (channel.readyState === 'open') finish();
+          else if (channel.readyState === 'closed') finish(new TransportError(`${label}已关闭`, 'TRANSPORT_INTERRUPTED'));
+        }, 100);
         const onState = () => {
           if (peer.connectionState === 'failed' || peer.connectionState === 'closed') {
             finish(new TransportError(`${label}失败`, 'ICE_CONNECTION_FAILED'));
@@ -407,12 +448,15 @@
         };
         function finish(error) {
           clearTimeout(timeout);
+          clearInterval(poll);
           channel.removeEventListener('open', onOpen);
+          if (channel.onopen === onOpen) channel.onopen = null;
           peer.removeEventListener('connectionstatechange', onState);
           if (error) reject(error);
           else resolve();
         }
         channel.addEventListener('open', onOpen);
+        channel.onopen = onOpen;
         peer.addEventListener('connectionstatechange', onState);
       });
     }
@@ -429,10 +473,19 @@
     async function negotiateTransport(key, iceServers, allowTurn, label) {
       const peer = new RTCPeerConnection({ iceServers });
       const mode = allowTurn ? 'TURN' : 'DIRECT';
+      const gatheredCandidates = [];
       logConnection('ATTEMPT_START', `mode=${mode}; artifact=${key}; iceServers=${describeIceConfig(iceServers)}`);
       try {
         const channel = peer.createDataChannel('fastdownload', { ordered: true });
         channel.binaryType = 'arraybuffer';
+        peer.addEventListener('icecandidate', event => {
+          if (event.candidate) {
+            gatheredCandidates.push(event.candidate);
+            logConnection('ICE_CANDIDATE', `mode=${mode}; ${summarizeCandidate(event.candidate)}`);
+          } else {
+            logConnection('ICE_CANDIDATE_END', `mode=${mode}; count=${gatheredCandidates.length}`);
+          }
+        });
         peer.addEventListener('iceconnectionstatechange', () => logConnection('ICE_CONNECTION_STATE', `mode=${mode}; state=${peer.iceConnectionState}`));
         peer.addEventListener('connectionstatechange', () => logConnection('PEER_CONNECTION_STATE', `mode=${mode}; state=${peer.connectionState}`));
         channel.addEventListener('open', () => logConnection('DATA_CHANNEL_OPEN', `mode=${mode}`));
@@ -442,13 +495,17 @@
         await peer.setLocalDescription(await peer.createOffer());
         await waitForGathering(peer, 12_000, mode);
         if (!peer.localDescription?.sdp) throw new Error('无法生成 WebRTC 网络候选');
-        logConnection('LOCAL_OFFER_READY', `mode=${mode}; ${summarizeSdp(peer.localDescription.sdp)}`);
+        const offer = {
+          type: peer.localDescription.type,
+          sdp: appendGatheredCandidates(peer.localDescription.sdp, gatheredCandidates),
+        };
+        logConnection('LOCAL_OFFER_READY', `mode=${mode}; gatheredEvents=${gatheredCandidates.length}; ${summarizeSdp(offer.sdp)}`);
         statusNode.textContent = `${label}：正在通过 HTTPS 协商加密通道…`;
         logConnection('OFFER_REQUEST', `mode=${mode}; allowTurn=${allowTurn}`);
         const response = await fetch('/fastdownload/api/offer', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ artifact: key, offer: peer.localDescription, allowTurn }),
+          body: JSON.stringify({ artifact: key, offer, allowTurn }),
           cache: 'no-store',
           signal: AbortSignal.timeout(35_000),
         });
