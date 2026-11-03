@@ -77,6 +77,13 @@
     a.button:hover:not([aria-disabled="true"]) { border-color: var(--accent); background: var(--accent-soft); }
     a.button[aria-disabled="true"] { opacity: .48; pointer-events: none; }
     .detail { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
+    .diagnostics { margin-top: 20px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+    .diagnostics-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+    .diagnostics-title { margin: 0; font-size: 16px; }
+    .diagnostics-help { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+    .diagnostics-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+    .diagnostics-actions button { min-height: 34px; padding: 6px 10px; font-size: 12px; }
+    .diagnostics textarea { display: block; width: 100%; min-height: 220px; margin-top: 12px; padding: 10px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--bg) 55%, var(--surface)); color: var(--text); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 20px; color: var(--muted); font-size: 13px; }
     .footer a { color: var(--accent); text-underline-offset: 3px; }
     progress { width: 100%; height: 8px; margin-top: 12px; accent-color: var(--accent); }
@@ -84,6 +91,8 @@
       body { place-items: start center; padding: 32px 16px 24px; }
       .cards { grid-template-columns: 1fr; }
       .card { padding: 19px; }
+      .diagnostics-head { display: block; }
+      .diagnostics-actions { justify-content: flex-start; margin-top: 10px; }
     }
   </style>
 </head>
@@ -118,6 +127,21 @@
       </article>
     </section>
 
+    <section class="diagnostics" aria-labelledby="diagnostics-title">
+      <div class="diagnostics-head">
+        <div>
+          <h2 class="diagnostics-title" id="diagnostics-title">连接诊断日志</h2>
+          <p class="diagnostics-help">只记录当前页面会话；不会记录 TURN 用户名、密码或完整 SDP。复现失败后可直接复制给我。</p>
+        </div>
+        <div class="diagnostics-actions">
+          <button type="button" id="copy-log" disabled>复制日志</button>
+          <button type="button" id="download-log" disabled>下载日志</button>
+          <button type="button" id="clear-log">清空</button>
+        </div>
+      </div>
+      <textarea id="connection-log" rows="12" readonly spellcheck="false" aria-label="连接诊断日志"></textarea>
+    </section>
+
     <footer class="footer">
       <span id="release-version">题库桌面版</span>
       <a href="https://github.com/qingye0312-cpu/question-bank/releases/latest" target="_blank" rel="noreferrer">在 GitHub 查看所有版本</a>
@@ -126,9 +150,102 @@
   <script>
     const statusNode = document.querySelector('#status');
     const versionNode = document.querySelector('#release-version');
+    const logNode = document.querySelector('#connection-log');
+    const copyLogButton = document.querySelector('#copy-log');
+    const downloadLogButton = document.querySelector('#download-log');
+    const clearLogButton = document.querySelector('#clear-log');
     const platform = String(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '').toLowerCase();
     const detected = platform.includes('win') ? 'windows' : platform.includes('mac') ? 'mac' : '';
     if (detected) document.querySelector(`#${detected}-card`).classList.add('recommended');
+
+    const connectionLog = [];
+    function logTime() {
+      return new Date().toISOString().replace('T', ' ').replace('Z', '');
+    }
+
+    function renderConnectionLog() {
+      logNode.value = connectionLog.join('\n');
+      logNode.scrollTop = logNode.scrollHeight;
+      const hasLog = connectionLog.length > 0;
+      copyLogButton.disabled = !hasLog;
+      downloadLogButton.disabled = !hasLog;
+    }
+
+    function logConnection(event, detail = '') {
+      const line = `[${logTime()}] ${event}${detail ? ` | ${detail}` : ''}`;
+      connectionLog.push(line);
+      renderConnectionLog();
+      console.info(`[fastdownload] ${line}`);
+    }
+
+    function logException(event, error) {
+      const code = error?.code || error?.name || 'UNKNOWN';
+      const message = error instanceof Error ? error.message : String(error);
+      logConnection(event, `code=${code}; message=${message}`);
+    }
+
+    function maskAddress(address) {
+      const value = String(address || '');
+      if (/^\d+(?:\.\d+){3}$/.test(value)) {
+        const parts = value.split('.');
+        return `${parts.slice(0, 3).join('.')}.*`;
+      }
+      if (value.includes(':')) return `${value.split(':').slice(0, 2).join(':')}:*`;
+      return value || '?';
+    }
+
+    function summarizeSdp(sdp) {
+      const candidates = String(sdp || '').split(/\r?\n/)
+        .map(line => line.match(/^a=candidate:\S+ \d+ (\S+) (\S+) (\d+) typ (\S+)/))
+        .filter(Boolean)
+        .map(match => `${match[4]}:${match[1]}:${maskAddress(match[2])}:${match[3]}`);
+      const types = [...new Set(candidates.map(value => value.split(':')[0]))];
+      return `candidates=${candidates.length}; types=${types.join(',') || 'none'}; endpoints=${candidates.slice(0, 8).join(',') || 'none'}`;
+    }
+
+    function describeIceConfig(servers) {
+      return servers.map(server => {
+        const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+        const kind = urls.some(url => /^turns?:/i.test(String(url))) ? 'TURN' : 'STUN';
+        return `${kind}[${urls.map(url => String(url).replace(/([?&])username=[^&]+/i, '$1username=…')).join(',')}; credential=${server.username ? 'yes' : 'no'}]`;
+      }).join('; ') || 'none';
+    }
+
+    copyLogButton.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(logNode.value);
+        statusNode.textContent = '连接日志已复制，可以直接粘贴发给我。';
+      } catch {
+        logNode.focus();
+        logNode.select();
+        document.execCommand('copy');
+        statusNode.textContent = '连接日志已复制，可以直接粘贴发给我。';
+      }
+      logConnection('LOG_COPIED');
+    });
+
+    downloadLogButton.addEventListener('click', () => {
+      const blob = new Blob([`${logNode.value}\n`], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `qbank-fastdownload-${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      logConnection('LOG_DOWNLOADED');
+    });
+
+    clearLogButton.addEventListener('click', () => {
+      connectionLog.length = 0;
+      renderConnectionLog();
+      logConnection('LOG_CLEARED');
+    });
+
+    window.addEventListener('error', event => {
+      logConnection('BROWSER_ERROR', `message=${event.message || 'unknown'}; source=${event.filename || 'unknown'}:${event.lineno || 0}`);
+    });
+    window.addEventListener('unhandledrejection', event => logException('UNHANDLED_REJECTION', event.reason));
+    logConnection('SESSION_START', `page=${location.pathname}; platform=${detected || 'unknown'}; userAgent=${navigator.userAgent}`);
 
     const config = { version: '', iceServers: [], artifacts: {} };
     const definitions = {
@@ -152,16 +269,20 @@
       return values;
     }
 
-    function waitForGathering(peer, timeoutMs) {
+    function waitForGathering(peer, timeoutMs, mode) {
       if (peer.iceGatheringState === 'complete') return Promise.resolve();
       return new Promise(resolve => {
         const timeout = setTimeout(finish, timeoutMs);
         function finish() {
           clearTimeout(timeout);
           peer.removeEventListener('icegatheringstatechange', onChange);
+          if (peer.iceGatheringState !== 'complete') logConnection('ICE_GATHERING_TIMEOUT', `mode=${mode}; state=${peer.iceGatheringState}`);
           resolve();
         }
-        function onChange() { if (peer.iceGatheringState === 'complete') finish(); }
+        function onChange() {
+          logConnection('ICE_GATHERING_STATE', `mode=${mode}; state=${peer.iceGatheringState}`);
+          if (peer.iceGatheringState === 'complete') finish();
+        }
         peer.addEventListener('icegatheringstatechange', onChange);
       });
     }
@@ -218,6 +339,7 @@
       SERVER_ERROR: '快速下载服务异常',
       TRANSPORT_INTERRUPTED: '加速通道中断',
       DIRECT_AND_RELAY_FAILED: '直连和 TURN 都失败',
+      TRANSFER_TIMEOUT: '文件传输超时',
       TRANSPORT_FAILED: '传输通道建立失败',
     };
 
@@ -306,14 +428,23 @@
 
     async function negotiateTransport(key, iceServers, allowTurn, label) {
       const peer = new RTCPeerConnection({ iceServers });
+      const mode = allowTurn ? 'TURN' : 'DIRECT';
+      logConnection('ATTEMPT_START', `mode=${mode}; artifact=${key}; iceServers=${describeIceConfig(iceServers)}`);
       try {
         const channel = peer.createDataChannel('fastdownload', { ordered: true });
         channel.binaryType = 'arraybuffer';
+        peer.addEventListener('iceconnectionstatechange', () => logConnection('ICE_CONNECTION_STATE', `mode=${mode}; state=${peer.iceConnectionState}`));
+        peer.addEventListener('connectionstatechange', () => logConnection('PEER_CONNECTION_STATE', `mode=${mode}; state=${peer.connectionState}`));
+        channel.addEventListener('open', () => logConnection('DATA_CHANNEL_OPEN', `mode=${mode}`));
+        channel.addEventListener('close', () => logConnection('DATA_CHANNEL_CLOSE', `mode=${mode}`));
+        channel.addEventListener('error', () => logConnection('DATA_CHANNEL_ERROR', `mode=${mode}`));
         statusNode.textContent = `${label}：正在收集网络候选…`;
         await peer.setLocalDescription(await peer.createOffer());
-        await waitForGathering(peer, 12_000);
+        await waitForGathering(peer, 12_000, mode);
         if (!peer.localDescription?.sdp) throw new Error('无法生成 WebRTC 网络候选');
+        logConnection('LOCAL_OFFER_READY', `mode=${mode}; ${summarizeSdp(peer.localDescription.sdp)}`);
         statusNode.textContent = `${label}：正在通过 HTTPS 协商加密通道…`;
+        logConnection('OFFER_REQUEST', `mode=${mode}; allowTurn=${allowTurn}`);
         const response = await fetch('/fastdownload/api/offer', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -322,16 +453,22 @@
           signal: AbortSignal.timeout(35_000),
         });
         const result = await response.json().catch(() => ({}));
+        logConnection('OFFER_RESPONSE', `mode=${mode}; status=${response.status}; code=${result.code || 'OK'}${result.error ? `; error=${result.error}` : ''}`);
         if (!response.ok || !result.answer) {
           const code = result.code || (response.status === 503 ? 'SERVICE_UNAVAILABLE' : response.status === 504 ? 'NEGOTIATION_TIMEOUT' : 'TRANSPORT_FAILED');
           throw new TransportError(result.error || `协商服务返回 HTTP ${response.status}`, code, response.status);
         }
         await peer.setRemoteDescription(result.answer);
+        logConnection('REMOTE_ANSWER_SET', `mode=${mode}; ${summarizeSdp(result.answer.sdp)}`);
         await waitForDataChannel(peer, channel, 15_000, label);
-        const route = describeRoute(await waitForSelectedCandidatePair(peer), label);
+        const selected = await waitForSelectedCandidatePair(peer);
+        const route = describeRoute(selected, label);
+        logConnection('SELECTED_CANDIDATE_PAIR', `mode=${mode}; ${route.detail}${selected ? `; protocol=${selected.pair.protocol || 'unknown'}` : ''}`);
+        logConnection('ATTEMPT_SUCCEEDED', `mode=${mode}; route=${route.label}`);
         return { peer, channel, route };
       } catch (error) {
         await closePeer(peer);
+        logException('ATTEMPT_FAILED', error);
         if (error instanceof TransportError) throw error;
         const code = error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'NEGOTIATION_TIMEOUT' : 'TRANSPORT_FAILED';
         throw new TransportError(error instanceof Error ? error.message : String(error), code);
@@ -352,12 +489,14 @@
       let acknowledged = 0;
       let metadata;
       let route;
+      let lastLoggedProgress = -1;
       const chunks = [];
       let writeChain = Promise.resolve();
       button.disabled = true;
       statusNode.classList.remove('error');
       progress.hidden = false;
       progress.value = 0;
+      logConnection('DOWNLOAD_START', `artifact=${key}; filename=${expected.filename}; expectedSha256=${expected.sha256}`);
       try {
         if (typeof window.showSaveFilePicker === 'function') {
           const handle = await window.showSaveFilePicker({ suggestedName: expected.filename });
@@ -373,9 +512,11 @@
           routeLabel = route.label;
           statusNode.textContent = `${route.detail}，准备传输文件…`;
         } catch (directError) {
+          logException('DIRECT_FAILED', directError);
           if (!relayConfigured || directError.code === 'PEER_CAPACITY') throw directError;
           await new Promise(resolve => setTimeout(resolve, 200));
           statusNode.textContent = '点对点直连未建立，正在切换 TURN 回退…';
+          logConnection('TURN_FALLBACK_START', `artifact=${key}`);
           try {
             ({ peer, channel, route } = await negotiateTransport(key, config.iceServers, true, 'TURN 回退'));
           } catch (relayError) {
@@ -388,7 +529,7 @@
         }
 
         const transfer = new Promise((resolve, reject) => {
-          const timeout = setTimeout(() => reject(new Error('等待 WebRTC 通道或文件传输超时')), 120_000);
+          const timeout = setTimeout(() => reject(new TransportError('等待 WebRTC 通道或文件传输超时', 'TRANSFER_TIMEOUT')), 120_000);
           const fail = error => { clearTimeout(timeout); reject(error); };
           peer.addEventListener('connectionstatechange', () => {
             if (peer.connectionState === 'failed' || peer.connectionState === 'closed') fail(new TransportError('WebRTC 加密通道建立失败', 'ICE_CONNECTION_FAILED'));
@@ -407,6 +548,11 @@
               else chunks.push(bytes);
               progress.value = Math.min(99, Math.floor(received / metadata.size * 100));
               statusNode.textContent = `${routeLabel}传输中：${(received / 1024 / 1024).toFixed(1)} / ${(metadata.size / 1024 / 1024).toFixed(1)} MB`;
+              const progressBucket = Math.floor(progress.value / 10) * 10;
+              if (progressBucket > lastLoggedProgress || received === metadata.size) {
+                lastLoggedProgress = progressBucket;
+                logConnection('TRANSFER_PROGRESS', `route=${routeLabel}; received=${received}; total=${metadata.size}; percent=${progress.value}`);
+              }
               if (received - acknowledged >= 1024 * 1024 || received === metadata.size) {
                 const upto = received;
                 const writes = writeChain;
@@ -426,6 +572,7 @@
               }
               if (!writable && message.size > 256 * 1024 * 1024) return fail(new Error('当前浏览器不支持大文件直写，请使用普通 HTTPS 下载'));
               metadata = message;
+              logConnection('TRANSFER_METADATA', `filename=${message.filename}; size=${message.size}; sha256=${message.sha256}`);
               channel.send(JSON.stringify({ type: 'ready' }));
               statusNode.textContent = `已协商传输参数，开始${routeLabel}传输…`;
               return;
@@ -437,6 +584,7 @@
               }
               completed = true;
               clearTimeout(timeout);
+              logConnection('TRANSFER_COMPLETE_MESSAGE', `size=${message.size}; sha256=${message.sha256}`);
               resolve();
             }
           });
@@ -446,6 +594,7 @@
         await transfer;
         await writeChain;
         const digest = await waitForDigest(worker);
+        logConnection('SHA256_RESULT', `calculated=${digest}; expected=${expected.sha256}; match=${digest === expected.sha256}`);
         if (digest !== expected.sha256) throw new Error('SHA-256 校验失败，文件未保存');
 
         if (writable) {
@@ -463,6 +612,7 @@
         if (channel.readyState === 'open') channel.send(JSON.stringify({ type: 'done' }));
         progress.value = 100;
         statusNode.textContent = `${routeLabel}完成并通过 SHA-256 校验：${expected.filename}`;
+        logConnection('DOWNLOAD_SUCCEEDED', `route=${routeLabel}; filename=${expected.filename}`);
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') {
           statusNode.textContent = '已取消保存位置选择。';
@@ -473,6 +623,7 @@
         await closePeer(peer);
         const message = error instanceof Error ? error.message : String(error);
         const errorDetail = error instanceof TransportError ? readableTransportError(error) : message;
+        logException('DOWNLOAD_FAILED', error);
         statusNode.textContent = `加速下载未完成（${errorDetail}）。可以选择下面的普通 HTTPS 下载。`;
         statusNode.classList.add('error');
         fallback.focus();
@@ -480,17 +631,20 @@
         if (worker) worker.terminate();
         await closePeer(peer);
         button.disabled = false;
+        logConnection('DOWNLOAD_SESSION_END', `artifact=${key}; completed=${completed}`);
       }
     }
 
     async function loadRelease() {
       try {
+        logConnection('RELEASE_REQUEST', 'path=/v1/desktop/latest.json');
         const response = await fetch('/v1/desktop/latest.json', { cache: 'no-store' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const manifest = await response.json();
         const version = String(manifest.version || '');
         if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('版本清单格式无效');
         config.version = version;
+        logConnection('RELEASE_READY', `version=${version}`);
         const releaseRoot = '/v1/desktop/releases';
         for (const [key, definition] of Object.entries(definitions)) {
           const filename = definition.filename(version);
@@ -505,6 +659,7 @@
         const checksumsResponse = await fetch(`/v1/desktop/releases/${version}/SHA256SUMS`, { cache: 'no-store' });
         if (!checksumsResponse.ok) throw new Error('安装包校验清单暂不可用');
         const checksums = parseChecksums(await checksumsResponse.text());
+        logConnection('CHECKSUMS_READY', `version=${version}; entries=${checksums.size}`);
         for (const [key, definition] of Object.entries(definitions)) {
           const checksum = checksums.get(definition.path(version));
           if (!checksum) throw new Error(`缺少 ${config.artifacts[key].filename} 的 SHA-256 记录`);
@@ -516,6 +671,7 @@
         const serverConfig = await configResponse.json();
         if (!Array.isArray(serverConfig.iceServers)) throw new Error('直连配置格式无效');
         config.iceServers = serverConfig.iceServers;
+        logConnection('ICE_CONFIG_READY', `servers=${describeIceConfig(config.iceServers)}`);
         document.querySelectorAll('button.direct').forEach(button => {
           button.disabled = false;
           button.addEventListener('click', () => void directDownload(button.dataset.artifact, button));
@@ -525,6 +681,7 @@
           ? `已识别为 ${detected === 'mac' ? 'macOS' : 'Windows'}；直连失败时可切换普通 HTTPS 下载。`
           : '请选择平台；直连失败时可切换普通 HTTPS 下载。';
       } catch (error) {
+        logException('PAGE_INIT_FAILED', error);
         statusNode.textContent = error instanceof Error ? `${error.message}；如普通下载链接已显示，仍可使用中继下载。` : '快速下载服务暂不可用。';
         statusNode.classList.add('error');
       }
