@@ -57,6 +57,15 @@ function json(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
+function publicErrorCode(error, status) {
+  if (typeof error?.publicCode === 'string') return error.publicCode;
+  if (status === 400) return 'INVALID_REQUEST';
+  if (status === 404) return 'NOT_FOUND';
+  if (status === 503) return 'SERVICE_UNAVAILABLE';
+  if (status === 504) return 'NEGOTIATION_TIMEOUT';
+  return 'SERVER_ERROR';
+}
+
 export function createTurnIceServer(urls, secret, ttlSec, nowMs = Date.now()) {
   if (urls.length === 0 && !secret) return null;
   if (urls.length === 0 || !secret) throw new Error('TURN URL 和共享密钥必须同时配置');
@@ -329,12 +338,16 @@ export function createFastDownloadServer({
     });
     if (req.method === 'GET' && pathname === '/fastdownload/api/config') {
       const origin = req.headers.origin;
-      if (origin && !origins.has(origin)) return json(res, 403, { error: '来源不受支持' });
+      if (origin && !origins.has(origin)) return json(res, 403, { code: 'ORIGIN_NOT_ALLOWED', error: '来源不受支持' });
       return json(res, 200, { iceServers: createIceServers() });
     }
-    if (req.method !== 'POST' || pathname !== '/fastdownload/api/offer') return json(res, 404, { error: 'Not found' });
-    if (!origins.has(req.headers.origin)) return json(res, 403, { error: '来源不受支持' });
-    if (activePeers.size >= MAX_ACTIVE_PEERS) return json(res, 503, { error: '当前直连人数较多，请稍后重试或使用普通下载' });
+    if (req.method !== 'POST' || pathname !== '/fastdownload/api/offer') {
+      return json(res, 404, { code: 'NOT_FOUND', error: 'Not found' });
+    }
+    if (!origins.has(req.headers.origin)) return json(res, 403, { code: 'ORIGIN_NOT_ALLOWED', error: '来源不受支持' });
+    if (activePeers.size >= MAX_ACTIVE_PEERS) {
+      return json(res, 503, { code: 'PEER_CAPACITY', error: '当前快速下载连接槽位已满，请稍后重试或使用普通下载' });
+    }
 
     let peer;
     try {
@@ -351,7 +364,10 @@ export function createFastDownloadServer({
       const answer = await Promise.race([
         peer.negotiate(),
         new Promise((_, reject) => {
-          timer = setTimeout(() => reject(Object.assign(new Error('ICE 候选协商超时'), { status: 504 })), NEGOTIATION_TIMEOUT_MS);
+          timer = setTimeout(() => reject(Object.assign(new Error('ICE 候选协商超时'), {
+            status: 504,
+            publicCode: 'NEGOTIATION_TIMEOUT',
+          })), NEGOTIATION_TIMEOUT_MS);
           timer.unref?.();
         }),
       ]).finally(() => clearTimeout(timer));
@@ -359,7 +375,11 @@ export function createFastDownloadServer({
       json(res, 200, { answer: answerPayload });
     } catch (error) {
       if (peer) await peer.close();
-      json(res, error.status || 500, { error: error.status ? error.message : '暂时无法建立直连，请使用普通下载' });
+      const status = error.status || 500;
+      json(res, status, {
+        code: publicErrorCode(error, status),
+        error: error.status ? error.message : '暂时无法建立直连，请使用普通下载',
+      });
     }
   });
 

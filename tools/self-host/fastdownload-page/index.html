@@ -199,14 +199,88 @@
       return urls.some(url => /^turns?:/i.test(String(url)));
     }
 
+    class TransportError extends Error {
+      constructor(message, code = 'TRANSPORT_FAILED', status = 0) {
+        super(message);
+        this.name = 'TransportError';
+        this.code = code;
+        this.status = status;
+      }
+    }
+
+    const errorLabels = {
+      PEER_CAPACITY: '服务端连接槽位已满',
+      NEGOTIATION_TIMEOUT: 'ICE 协商超时',
+      ICE_CONNECTION_FAILED: '加密通道建立失败',
+      DATA_CHANNEL_TIMEOUT: '数据通道建立超时',
+      SERVICE_UNAVAILABLE: '快速下载服务暂时不可用',
+      ARTIFACT_NOT_FOUND: '安装包不可用',
+      SERVER_ERROR: '快速下载服务异常',
+      TRANSPORT_INTERRUPTED: '加速通道中断',
+      DIRECT_AND_RELAY_FAILED: '直连和 TURN 都失败',
+      TRANSPORT_FAILED: '传输通道建立失败',
+    };
+
+    function readableTransportError(error) {
+      const code = error?.code || 'TRANSPORT_FAILED';
+      const label = errorLabels[code] || '传输通道建立失败';
+      const detail = error instanceof Error ? error.message : String(error);
+      return `${label}：${detail}（错误码 ${code}）`;
+    }
+
+    function findSelectedCandidatePair(stats) {
+      let selectedId;
+      let selectedPair;
+      stats.forEach(report => {
+        if (report.type === 'transport' && report.selectedCandidatePairId) selectedId = report.selectedCandidatePairId;
+        if (report.type === 'candidate-pair' && report.state === 'succeeded' && (report.selected || report.nominated)) {
+          selectedPair = report;
+        }
+      });
+      return selectedId ? stats.get(selectedId) || selectedPair : selectedPair;
+    }
+
+    async function waitForSelectedCandidatePair(peer, timeoutMs = 3_000) {
+      if (typeof peer.getStats !== 'function') return null;
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        try {
+          const stats = await peer.getStats();
+          const pair = findSelectedCandidatePair(stats);
+          const local = pair?.localCandidateId ? stats.get(pair.localCandidateId) : null;
+          const remote = pair?.remoteCandidateId ? stats.get(pair.remoteCandidateId) : null;
+          if (pair && local?.candidateType && remote?.candidateType) return { pair, local, remote };
+        } catch {}
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      return null;
+    }
+
+    function describeRoute(selected, fallbackLabel) {
+      if (!selected) return { label: fallbackLabel, detail: `实际路径待确认：${fallbackLabel}` };
+      const localType = selected.local.candidateType;
+      const remoteType = selected.remote.candidateType;
+      const relay = localType === 'relay' || remoteType === 'relay';
+      const mapped = localType === 'srflx' || localType === 'prflx' || remoteType === 'srflx' || remoteType === 'prflx';
+      const label = relay
+        ? 'TURN 回退（中继）'
+        : mapped
+          ? '点对点直连（公网映射）'
+          : '点对点直连（局域网）';
+      const rtt = Number.isFinite(selected.pair.currentRoundTripTime)
+        ? `，RTT ${Math.max(1, Math.round(selected.pair.currentRoundTripTime * 1000))} ms`
+        : '';
+      return { label, detail: `实际路径：${label}（${localType}/${remoteType}）${rtt}` };
+    }
+
     function waitForDataChannel(peer, channel, timeoutMs, label) {
       if (channel.readyState === 'open') return Promise.resolve();
       return new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => finish(new Error(`${label}超时`)), timeoutMs);
+        const timeout = setTimeout(() => finish(new TransportError(`${label}超时`, 'DATA_CHANNEL_TIMEOUT')), timeoutMs);
         const onOpen = () => finish();
         const onState = () => {
           if (peer.connectionState === 'failed' || peer.connectionState === 'closed') {
-            finish(new Error(`${label}失败`));
+            finish(new TransportError(`${label}失败`, 'ICE_CONNECTION_FAILED'));
           }
         };
         function finish(error) {
@@ -248,13 +322,19 @@
           signal: AbortSignal.timeout(35_000),
         });
         const result = await response.json().catch(() => ({}));
-        if (!response.ok || !result.answer) throw new Error(result.error || `协商服务返回 HTTP ${response.status}`);
+        if (!response.ok || !result.answer) {
+          const code = result.code || (response.status === 503 ? 'SERVICE_UNAVAILABLE' : response.status === 504 ? 'NEGOTIATION_TIMEOUT' : 'TRANSPORT_FAILED');
+          throw new TransportError(result.error || `协商服务返回 HTTP ${response.status}`, code, response.status);
+        }
         await peer.setRemoteDescription(result.answer);
         await waitForDataChannel(peer, channel, 15_000, label);
-        return { peer, channel };
+        const route = describeRoute(await waitForSelectedCandidatePair(peer), label);
+        return { peer, channel, route };
       } catch (error) {
         await closePeer(peer);
-        throw error;
+        if (error instanceof TransportError) throw error;
+        const code = error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'NEGOTIATION_TIMEOUT' : 'TRANSPORT_FAILED';
+        throw new TransportError(error instanceof Error ? error.message : String(error), code);
       }
     }
 
@@ -271,6 +351,7 @@
       let received = 0;
       let acknowledged = 0;
       let metadata;
+      let route;
       const chunks = [];
       let writeChain = Promise.resolve();
       button.disabled = true;
@@ -288,31 +369,32 @@
         const relayConfigured = config.iceServers.some(isTurnServer);
         let routeLabel = '点对点直连';
         try {
-          ({ peer, channel } = await negotiateTransport(key, directIceServers, false, '点对点直连'));
-          statusNode.textContent = '点对点直连已建立，准备传输文件…';
+          ({ peer, channel, route } = await negotiateTransport(key, directIceServers, false, '点对点直连'));
+          routeLabel = route.label;
+          statusNode.textContent = `${route.detail}，准备传输文件…`;
         } catch (directError) {
-          if (!relayConfigured) throw directError;
+          if (!relayConfigured || directError.code === 'PEER_CAPACITY') throw directError;
           await new Promise(resolve => setTimeout(resolve, 200));
           statusNode.textContent = '点对点直连未建立，正在切换 TURN 回退…';
           try {
-            ({ peer, channel } = await negotiateTransport(key, config.iceServers, true, 'TURN 回退'));
+            ({ peer, channel, route } = await negotiateTransport(key, config.iceServers, true, 'TURN 回退'));
           } catch (relayError) {
-            const directMessage = directError instanceof Error ? directError.message : String(directError);
-            const relayMessage = relayError instanceof Error ? relayError.message : String(relayError);
-            throw new Error(`点对点直连失败（${directMessage}）；TURN 回退失败（${relayMessage}）`);
+            const directMessage = readableTransportError(directError);
+            const relayMessage = readableTransportError(relayError);
+            throw new TransportError(`点对点直连失败（${directMessage}）；TURN 回退失败（${relayMessage}）`, 'DIRECT_AND_RELAY_FAILED');
           }
-          routeLabel = 'TURN 回退';
-          statusNode.textContent = 'TURN 回退已建立，准备传输文件…';
+          routeLabel = route.label;
+          statusNode.textContent = `${route.detail}，准备传输文件…`;
         }
 
         const transfer = new Promise((resolve, reject) => {
           const timeout = setTimeout(() => reject(new Error('等待 WebRTC 通道或文件传输超时')), 120_000);
           const fail = error => { clearTimeout(timeout); reject(error); };
           peer.addEventListener('connectionstatechange', () => {
-            if (peer.connectionState === 'failed' || peer.connectionState === 'closed') fail(new Error('WebRTC 加密通道建立失败'));
+            if (peer.connectionState === 'failed' || peer.connectionState === 'closed') fail(new TransportError('WebRTC 加密通道建立失败', 'ICE_CONNECTION_FAILED'));
           });
-          channel.addEventListener('close', () => { if (!completed) fail(new Error('加速通道中断')); });
-          channel.addEventListener('error', () => fail(new Error('加速通道发生错误')));
+          channel.addEventListener('close', () => { if (!completed) fail(new TransportError('加速通道中断', 'TRANSPORT_INTERRUPTED')); });
+          channel.addEventListener('error', () => fail(new TransportError('加速通道发生错误', 'TRANSPORT_FAILED')));
           channel.addEventListener('message', event => {
             if (typeof event.data !== 'string') {
               if (!metadata) return fail(new Error('收到文件数据前没有文件信息'));
@@ -390,7 +472,8 @@
         if (worker) worker.terminate();
         await closePeer(peer);
         const message = error instanceof Error ? error.message : String(error);
-        statusNode.textContent = `加速下载未完成（${message}）。可以选择下面的普通 HTTPS 下载。`;
+        const errorDetail = error instanceof TransportError ? readableTransportError(error) : message;
+        statusNode.textContent = `加速下载未完成（${errorDetail}）。可以选择下面的普通 HTTPS 下载。`;
         statusNode.classList.add('error');
         fallback.focus();
       } finally {
