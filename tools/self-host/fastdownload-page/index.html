@@ -194,22 +194,40 @@
       return value || '?';
     }
 
+    function parseCandidateText(value) {
+      const tokens = String(value || '').replace(/^a=/i, '').trim().split(/\s+/);
+      const typeIndex = tokens.findIndex(token => token.toLowerCase() === 'typ');
+      if (tokens.length < 8 || typeIndex < 6 || !tokens[typeIndex + 1]) return null;
+      return {
+        protocol: tokens[2] || '?',
+        address: tokens[4] || '?',
+        port: tokens[5] || '?',
+        type: tokens[typeIndex + 1],
+      };
+    }
+
+    function formatCandidate(candidate) {
+      if (!candidate) return 'unparsed';
+      return `${candidate.type}:${candidate.protocol}:${maskAddress(candidate.address)}:${candidate.port}`;
+    }
+
     function summarizeSdp(sdp) {
       const lines = String(sdp || '').split(/\r?\n/);
       const rawCandidates = lines.filter(line => /^a=candidate:/i.test(line));
       const candidates = rawCandidates
-        .map(line => line.match(/^a=candidate:\S+\s+\d+\s+(\S+)\s+(\S+)\s+(\d+)\s+typ\s+(\S+)/i))
+        .map(parseCandidateText)
         .filter(Boolean)
-        .map(match => `${match[4]}:${match[1]}:${maskAddress(match[2])}:${match[3]}`);
+        .map(formatCandidate);
       const types = [...new Set(candidates.map(value => value.split(':')[0]))];
       return `candidateLines=${rawCandidates.length}; parsed=${candidates.length}; types=${types.join(',') || 'none'}; endpoints=${candidates.slice(0, 8).join(',') || 'none'}`;
     }
 
     function summarizeCandidate(candidate) {
-      const value = String(candidate?.candidate || '');
-      const match = value.match(/^candidate:\S+\s+\d+\s+(\S+)\s+(\S+)\s+(\d+)\s+typ\s+(\S+)/i);
-      if (!match) return value ? 'unparsed' : 'end';
-      return `${match[4]}:${match[1]}:${maskAddress(match[2])}:${match[3]}`;
+      if (!candidate?.candidate) return 'end';
+      const fromProperties = candidate.type || candidate.address || candidate.port
+        ? { type: candidate.type || '?', protocol: candidate.protocol || '?', address: candidate.address || '?', port: candidate.port || '?' }
+        : parseCandidateText(candidate.candidate);
+      return formatCandidate(fromProperties);
     }
 
     function appendGatheredCandidates(sdp, candidates) {
