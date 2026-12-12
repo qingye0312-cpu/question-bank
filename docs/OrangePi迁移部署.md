@@ -115,7 +115,13 @@ tail -f ~/qbank/logs/qbank-auth.err
 
 ## 5. 回滚
 
-回滚窗口内 PVE 容器 `101` 仍保留迁移前的数据，但它**不包含切换后用户新上传的题目**。需要保留新数据时，先把 OrangePi 的 `~/qbank/data/qbank-auth` 同步回 PVE：
+PVE 容器 `101` 已停止（冷备），数据仍保留，但它**不包含切换后用户新上传的题目**。回滚时先启动容器，再按需同步 OrangePi 的新数据：
+
+```sh
+# 0. 启动 PVE 冷备容器
+ssh qbank-pve-lan 'pct start 101'
+```
+
 
 ```sh
 # 1. 停 OrangePi 入口，避免继续写入
@@ -135,6 +141,7 @@ ssh qbank-pve-lan 'pct exec 101 -- rc-service frpc start'
 
 回滚要点：
 
+- 容器 `101` 已停止，必须先 `pct start 101`；如果只是回退到冷备数据，可以跳过第 2 步的数据覆盖。
 - 必须先停 OrangePi 的 `qbank-frpc`，否则阿里云 `8013` 会被占用，PVE `frpc` 起不来。
 - 回滚后 PVE 的 `frpc` 会重新占用 `8013`；OrangePi 的 `qbank-frpc` 保持停止。
 - 如果不需要保留切换后的新上传，直接启动 PVE 的 `frpc`、`sslh`、`caddy`、`qbank-auth` 即可，不必同步数据。
@@ -190,13 +197,13 @@ Host qbank-pve
 ssh-keygen -R '[8.141.124.97]:8013'
 ```
 
-### 6.5 PVE 下线
+### 6.5 PVE 冷备（2026-12-12 已完成）
 
-确认 OrangePi 稳定运行一个发布周期后，可以：
-
-- 停止 PVE 容器 `101`，或保留为冷备；
-- 不要再让容器 `101` 的 `frpc` 启动，否则会和 OrangePi 争抢 `8013`；
-- PVE 上已执行 `rc-update del qbank-auth/qbank-fastdownload/qbank-homework-timer/dormitory-rotation/caddy/sslh/frpc default`，重启不会自动拉起。
+- PVE 容器 `101` 已执行 `pct stop 101`，当前为 `stopped`；容器磁盘、数据和服务脚本都保留，回滚时 `pct start 101` 即可。
+- `8012` 由容器 `100` 提供，和容器 `101` 无关，已验证仍然正常。
+- 容器 `101` 的 `qbank-auth/qbank-fastdownload/qbank-homework-timer/dormitory-rotation/caddy/sslh/frpc` 已移出默认 runlevel，即使启动容器也不会自动拉起题库服务。
+- 不要在 OrangePi 运行时手动启动容器 `101` 的 `frpc`，否则会和 OrangePi 争抢阿里云 `8013`。
+- 彻底删除容器 `101` 前，先确认 OrangePi 的每日备份可用并已复制到异地。
 
 ### 6.6 数据备份（已配置，2026-12-12）
 
@@ -206,6 +213,7 @@ OrangePi 用户级 `qbank-backup.timer` 每天 03:30（随机延迟 15 分钟）
 - 写入 `~/qbank/backups/data/qbank-<UTC>.tar.gz`，权限 `0600`；
 - 用 `tar -tzf` 校验归档可读，保留最近 14 份；
 - 日志在 `~/qbank/logs/qbank-backup.log`。
+- 2026-12-12 已把首份备份复制到 Mac 的 `~/Documents/题库备份/qbank/`；建议每周同步一次，长期应放到 NAS 或异地对象存储。
 
 这是同机备份，能防误删和局部损坏，但不能替代异地备份。确认 PVE 可以下线前，建议把最近一份备份复制到 Mac 或另一台主机。
 
