@@ -198,6 +198,17 @@ ssh-keygen -R '[8.141.124.97]:8013'
 - 不要再让容器 `101` 的 `frpc` 启动，否则会和 OrangePi 争抢 `8013`；
 - PVE 上已执行 `rc-update del qbank-auth/qbank-fastdownload/qbank-homework-timer/dormitory-rotation/caddy/sslh/frpc default`，重启不会自动拉起。
 
+### 6.6 数据备份（已配置，2026-12-12）
+
+OrangePi 用户级 `qbank-backup.timer` 每天 03:30（随机延迟 15 分钟）执行 `~/qbank/bin/qbank-backup`：
+
+- 打包 `~/qbank/data/qbank-auth`、`dormitory-rotation`、`qbank-homework-timer` 和 `desktop-updates/latest.json`；
+- 写入 `~/qbank/backups/data/qbank-<UTC>.tar.gz`，权限 `0600`；
+- 用 `tar -tzf` 校验归档可读，保留最近 14 份；
+- 日志在 `~/qbank/logs/qbank-backup.log`。
+
+这是同机备份，能防误删和局部损坏，但不能替代异地备份。确认 PVE 可以下线前，建议把最近一份备份复制到 Mac 或另一台主机。
+
 ## 7. 迁移后的验收清单
 
 - [x] `https://qbank.acharrystar.top:8013/health` 返回 `qbank-auth 0.2.50` JSON
@@ -209,4 +220,5 @@ ssh-keygen -R '[8.141.124.97]:8013'
 - [x] 公网 SSH `8013` 可登录 `orangepi`，GitHub Release 公钥已授权
 - [x] 非 root 用户完整跑通 Release 0.2.29 的拉取、校验、安装、HTTPS 验证
 - [x] 证书自动续期（见 6.1）
+- [x] 每日同机数据备份（见 6.6）
 - [ ] 路由器 UDP `42000-42010` 转发到 OrangePi（见 6.2）
