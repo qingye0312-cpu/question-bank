@@ -22,7 +22,7 @@
 ```
 
 - 公网 `8013` 不再指向 PVE 容器 `101`。现在 `ssh -p 8013 orangepi@8.141.124.97` 落到 OrangePi。
-- TLS 证书仍为 `qbank.acharrystar.top` 的 Let's Encrypt 证书（到期 `2027-01-28`）。
+- TLS 证书由阿里云 HTTP-01 自动续期、OrangePi 每日拉取；当前证书到期 `2027-03-12`。
 - PVE 容器 `101` 的题库服务已停止并移出默认 runlevel，仅作为回滚副本；PVE 主机管理入口为 `qbank-pve-lan`（`192.168.100.2:22`）或 `8.141.124.97:8012`。
 
 ## 2. OrangePi 目录与权限
@@ -139,19 +139,17 @@ ssh qbank-pve-lan 'pct exec 101 -- rc-service frpc start'
 - 回滚后 PVE 的 `frpc` 会重新占用 `8013`；OrangePi 的 `qbank-frpc` 保持停止。
 - 如果不需要保留切换后的新上传，直接启动 PVE 的 `frpc`、`sslh`、`caddy`、`qbank-auth` 即可，不必同步数据。
 
-## 6. 剩余手工步骤
+## 6. 剩余事项
 
-### 6.1 证书续期（必须在 2027-01-28 前处理）
+### 6.1 证书自动续期（已配置，2026-12-12）
 
-当前证书是阿里云 DNS-01 签发，PVE 上的续期脚本 `/usr/local/sbin/qbank-install-domain-certificate-renewal` 依赖 `/etc/qbank-cert/acme.env`，但该文件当前不存在；`/root/.acme.sh` 里有账户和证书，没有 DNS API 凭据。迁移后 OrangePi 只拿到证书副本，无法自行续期。
+已改用 Let's Encrypt HTTP-01，不再依赖阿里云 DNS API：
 
-两个可选方案：
-
-- **方案 A（推荐，不再依赖阿里云 DNS 密钥）**：在阿里云 `qbank-frps` 的 nginx `:80` 上为 `qbank.acharrystar.top` 增加 ACME HTTP-01 校验目录，用 `acme.sh --webroot` 或 certbot 签发；续期后把 `fullchain.pem` 和 `key.pem` 推送到
-  `orangepi:~/qbank/certs/qbank.acharrystar.top/current/`，再 `systemctl --user reload qbank-caddy`。
-- **方案 B**：把阿里云 RAM 的 `Ali_Key`/`Ali_Secret` 写入 OrangePi 的 `~/qbank/config/acme.env`（`0600`），在 OrangePi 用户空间安装 acme.sh + `dns_ali`，每日续期后重载 Caddy。
-
-在完成续期前，不要删除 PVE 上的 `/root/.acme.sh`，它是当前的证书账户和历史。
+- 阿里云 `qbank-frps` 的 nginx `:80` 增加 `/etc/nginx/conf.d/qbank-acme.conf`，为 `qbank.acharrystar.top` 提供 `/.well-known/acme-challenge/`，webroot 为 `/var/www/qbank-acme`；其他路径 301 到 `https://qbank.acharrystar.top:8013`。
+- certbot 5.11（snap）已签发 `qbank.acharrystar.top`：当前为 ECDSA 证书，序列号 `05E2CAC73F65E6D9561ACBB9E8BF279ACB81`，到期 `2027-03-12`。`snap.certbot.renew.timer` 已启用，`certbot renew --dry-run --cert-name qbank.acharrystar.top` 已通过。
+- OrangePi 用户级 `qbank-cert-pull.timer` 每日 04:20（随机延迟 30 分钟）运行 `~/qbank/bin/qbank-cert-pull`：通过受限 SSH 公钥（阿里云侧强制 `/usr/local/sbin/qbank-cert-export`）拉取证书，校验 SAN、有效期和公私钥匹配，原子切换 `~/qbank/certs/qbank.acharrystar.top/current`，再重启 `qbank-caddy`。Caddy 对 `tls` 指令加载的证书执行普通 reload 可能继续使用旧证书，因此脚本使用 restart；只在证书实际变化时执行，约每 60 天一次。
+- 旧 PVE 的 `/root/.acme.sh` 和 2027-01-28 证书仅作历史保留，不再参与生产。
+- 排查入口：`tail -f ~/qbank/logs/qbank-cert-pull.log`、`journalctl --user -u qbank-cert-pull`、`certbot certificates`。
 
 ### 6.2 快速下载的 WAN 直连
 
@@ -210,5 +208,5 @@ ssh-keygen -R '[8.141.124.97]:8013'
 - [x] OrangePi 用户级 systemd 全部 `enabled` 且 `active`
 - [x] 公网 SSH `8013` 可登录 `orangepi`，GitHub Release 公钥已授权
 - [x] 非 root 用户完整跑通 Release 0.2.29 的拉取、校验、安装、HTTPS 验证
-- [ ] 证书续期方案（见 6.1）
+- [x] 证书自动续期（见 6.1）
 - [ ] 路由器 UDP `42000-42010` 转发到 OrangePi（见 6.2）

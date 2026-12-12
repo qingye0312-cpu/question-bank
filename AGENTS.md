@@ -33,4 +33,4 @@ GitHub 相关活动通过已配置的 Clash Verge `7897` 端口执行，不自�
 - Caddy 只监听 `127.0.0.1:8443`；`frpc` 连接 `127.0.0.1:8444`（sslh），不要把 `8443` 或 `8444` 直接暴露到公网。
 - 旧 PVE 容器 `101` 的题库服务已停止并移出默认 runlevel。需要回滚时从 PVE 主机 `star` 使用 `pct exec 101 -- ...` 恢复；`8013` 已不再指向容器 `101`。
 - PVE 管理入口：`qbank-pve-lan`（`192.168.100.2:22`）或 `8.141.124.97:8012`（PVE 主机，不是容器 `101`）。
-- 证书续期仍需要阿里云 DNS API 凭据；当前证书有效期到 2027-01-28。迁移、回滚和剩余手工步骤见 [`docs/OrangePi迁移部署.md`](docs/OrangePi迁移部署.md)。
+- 证书由阿里云 nginx HTTP-01 + certbot 自动续期，OrangePi 每日 `qbank-cert-pull` 拉取并在证书变化时重启 Caddy；当前证书到 2027-03-12。迁移、回滚和剩余手工步骤见 [`docs/OrangePi迁移部署.md`](docs/OrangePi迁移部署.md)。

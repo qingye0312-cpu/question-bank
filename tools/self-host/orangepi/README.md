@@ -9,6 +9,8 @@
 | `Caddyfile` | `~/qbank/config/Caddyfile` |
 | `sslh.conf` | `~/qbank/config/sslh.conf` |
 | `frpc-qbank.toml` | `~/qbank/config/frpc-qbank.toml`，把占位 token 换成真实值 |
+| `nginx-qbank-acme.conf` | 阿里云 `/etc/nginx/conf.d/qbank-acme.conf`，提供 HTTP-01 校验 |
+| `qbank-cert-pull.sh` | `~/qbank/bin/qbank-cert-pull`，每日拉取证书并切换 |
 
 Caddy 只监听 `127.0.0.1:8443`，sslh 监听 `127.0.0.1:8444`，frpc 把公网 `8013` 转到 sslh。不要把 `8443/8444` 暴露到公网。
 
@@ -150,6 +152,35 @@ systemctl --user enable --now qbank-caddy qbank-sslh qbank-auth qbank-fastdownlo
   qbank-homework-timer qbank-dormitory qbank-frpc
 loginctl enable-linger orangepi
 ```
+
+证书拉取使用两个额外的用户单元：
+
+```ini
+# ~/.config/systemd/user/qbank-cert-pull.service
+[Unit]
+Description=QBank certificate pull from Aliyun
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/home/orangepi/qbank/bin/qbank-cert-pull
+Nice=10
+IOSchedulingClass=idle
+```
+
+```ini
+# ~/.config/systemd/user/qbank-cert-pull.timer
+[Unit]
+Description=Daily QBank certificate pull
+[Timer]
+OnCalendar=*-*-* 04:20:00
+RandomizedDelaySec=30m
+Persistent=true
+[Install]
+WantedBy=timers.target
+```
+
+`qbank-cert-pull` 通过 `~/qbank/ssh/qbank-cert-pull` 连接阿里云的受限 `authorized_keys` 条目（强制运行 `qbank-cert-export`），校验证书后原子切换 `current` 并重启 Caddy。阿里云侧由 certbot 的 snap timer 自动续期，HTTP-01 校验目录由 `nginx-qbank-acme.conf` 提供。
 
 ## 端口
 
