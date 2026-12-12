@@ -3,16 +3,10 @@ set -eu
 
 # Invoked by the trusted release SSH command. The proxy is read from a
 # root-only environment file and is used only by GitHub download requests.
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+PATH="$HOME/qbank/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 export PATH
 
 REPOSITORY=qingye0312-cpu/question-bank
-ROOT=/var/lib/qbank-desktop-updates
-STAGING_ROOT="$ROOT/staging"
-BACKUPS=/var/backups/qbank-desktop-updates
-CONFIG=/etc/qbank-release-puller.env
-INSTALLER=/usr/local/sbin/qbank-install-desktop-update
-LOG_DIR=/var/log/qbank-release-puller
 
 usage() {
   echo "Usage: $0 <version>" >&2
@@ -28,11 +22,38 @@ fail() {
 VERSION=$1
 printf '%s\n' "$VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' \
   || fail "invalid version: $VERSION"
-[ "$(id -u)" -eq 0 ] || fail 'root is required'
+
+# Root installs use /etc; user installs keep the config under ~/qbank. The
+# config is sourced before paths so a non-root install can override every path.
+if [ "$(id -u)" -eq 0 ]; then
+  CONFIG="${QBANK_RELEASE_PULLER_CONFIG:-/etc/qbank-release-puller.env}"
+else
+  CONFIG="${QBANK_RELEASE_PULLER_CONFIG:-$HOME/qbank/config/qbank-release-puller.env}"
+fi
+
+if [ -f "$CONFIG" ]; then
+  # The file must be owned by the invoking user and mode 0600.
+  expected_uid=$(id -u)
+  [ "$(stat -c %u "$CONFIG")" -eq "$expected_uid" ] || fail "$CONFIG must be owned by the current user"
+  [ "$(stat -c %a "$CONFIG")" = 600 ] || fail "$CONFIG must have mode 0600"
+  set -a
+  . "$CONFIG"
+  set +a
+fi
+
+ROOT="${QBANK_DESKTOP_RELEASES_ROOT:-/var/lib/qbank-desktop-updates}"
+STAGING_ROOT="$ROOT/staging"
+BACKUPS="${QBANK_DESKTOP_BACKUPS_ROOT:-/var/backups/qbank-desktop-updates}"
+INSTALLER="${QBANK_DESKTOP_INSTALLER:-/usr/local/sbin/qbank-install-desktop-update}"
+LOG_DIR="${QBANK_RELEASE_LOG_DIR:-/var/log/qbank-release-puller}"
+
+if [ "$(id -u)" -ne 0 ] && [ "${QBANK_ALLOW_NONROOT:-0}" != 1 ]; then
+  fail 'root is required unless QBANK_ALLOW_NONROOT=1'
+fi
 
 # OpenRC starts this task as root; an atomic directory lock makes retries
 # idempotent without requiring util-linux or a daemon.
-LOCK=/run/qbank-release-puller.lock
+LOCK="${QBANK_RELEASE_LOCK_DIR:-/run/qbank-release-puller.lock}"
 if ! mkdir "$LOCK" 2>/dev/null; then
   lock_pid=$(cat "$LOCK/pid" 2>/dev/null || true)
   if [ -n "$lock_pid" ] && kill -0 "$lock_pid" 2>/dev/null; then
@@ -43,15 +64,6 @@ if ! mkdir "$LOCK" 2>/dev/null; then
 fi
 printf '%s\n' "$$" > "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT HUP INT TERM
-
-if [ -f "$CONFIG" ]; then
-  # The file must be root-owned and mode 0600. Only proxy variables are read.
-  [ "$(stat -c %u "$CONFIG")" -eq 0 ] || fail "$CONFIG must be owned by root"
-  [ "$(stat -c %a "$CONFIG")" = 600 ] || fail "$CONFIG must have mode 0600"
-  set -a
-  . "$CONFIG"
-  set +a
-fi
 
 for variable in HTTPS_PROXY HTTP_PROXY ALL_PROXY NO_PROXY; do
   eval "value=\${$variable:-}"
@@ -194,6 +206,9 @@ echo "all release assets verified"
 QBANK_RELEASE_VERSION="$VERSION" \
 QBANK_RELEASE_STAGING="$STAGING" \
 QBANK_DESKTOP_RELEASES_TO_KEEP="${QBANK_DESKTOP_RELEASES_TO_KEEP:-2}" \
+QBANK_ALLOW_NONROOT="${QBANK_ALLOW_NONROOT:-0}" \
+QBANK_DESKTOP_RELEASES_ROOT="$ROOT" \
+QBANK_DESKTOP_BACKUPS_ROOT="$BACKUPS" \
   "$INSTALLER"
 
 echo "release v$VERSION pulled and installed"

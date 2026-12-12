@@ -4,6 +4,8 @@
 
 生产域名固定为 `qbank.acharrystar.top:8013`。客户端、桌面更新清单、下载页和 Caddy 检查均以该域名为默认值；部署脚本支持用 `QBANK_PUBLIC_DOMAIN`、`QBANK_DOMAIN` 或 `QBANK_FASTDOWNLOAD_HOSTNAME` 临时覆盖。
 
+> **2026-12-12 现状**：生产运行时已迁移到 OrangePi 5 Plus，目录为 `/home/orangepi/qbank`，由用户级 systemd 管理。公网 `8013` 经阿里云 frps 到 OrangePi 的 `frpc -> sslh(8444) -> Caddy(8443)`/`sshd(22)`。本文下方的 Alpine/PVE 步骤只保留为回滚参考；迁移细节、验收证据和剩余手工步骤见 [`docs/OrangePi迁移部署.md`](../../docs/OrangePi迁移部署.md)。
+
 ## 本地验证
 
 ```sh
@@ -53,6 +55,8 @@ node tools/self-host/check-public-tls.mjs https://qbank.acharrystar.top:8013
 
 服务器上的 `qbank-release-puller.sh` 是一次性任务，不轮询 GitHub。它读取 `https://api.github.com/repos/qingye0312-cpu/question-bank/releases/tags/vX.Y.Z`，按 GitHub asset digest 和 Release 中的 `SHA256SUMS` 双重校验后调用安装脚本。代理只从 root-only 的 `/etc/qbank-release-puller.env` 读取，仅影响该任务访问 GitHub 的请求；不要把订阅地址或代理密钥写入仓库。
 
+OrangePi 迁移后发布路径改为非 root：工作流以 `orangepi@8.141.124.97:8013` 登录，把两个脚本安装到 `~/qbank/bin/`，再执行 `qbank-release-puller`。用户在 `~/qbank/config/qbank-release-puller.env` 中设置 `QBANK_ALLOW_NONROOT=1`、`QBANK_DESKTOP_RELEASES_ROOT=~/qbank/desktop-updates`、`QBANK_DESKTOP_BACKUPS_ROOT=~/qbank/backups/desktop-updates`、`QBANK_DESKTOP_INSTALLER=~/qbank/bin/qbank-install-desktop-update`、`QBANK_DOMAIN_CONFIG=~/qbank/config/Caddyfile`，代理指向本机 Clash `127.0.0.1:7897`。脚本的默认值仍保持 root/PVE 行为，回滚时不需要改代码。
+
 ## 快速下载
 
 快速下载页为 `https://qbank.acharrystar.top:8013/fastdownload`。第一次协商时浏览器和服务端都禁用 TURN，只尝试点对点 WebRTC；只有直连失败后才会关闭该连接并重新通过 `qbank-frps` 上的 TURN-over-TCP 建立加密回退通道。
@@ -72,6 +76,6 @@ TURN 共享密钥由安装器保存在 `/etc/turnserver-auth.secret`；快速下
 
 发布前在服务器准备：
 
-- `/usr/local/sbin/qbank-release-puller`：仓库中的 `qbank-release-puller.sh`，root 拥有并执行。
-- `/usr/local/sbin/qbank-install-desktop-update`：仓库中的 `install-desktop-update-release.sh`，root 拥有并执行。
-- `/etc/qbank-release-puller.env`：root 拥有、`0600`，只放 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 和只读 `GITHUB_TOKEN`。私有仓库的 Release API 和资产下载需要这个 token；不要把 token 或订阅地址写入仓库。
+- root/PVE 模式：`/usr/local/sbin/qbank-release-puller`、`/usr/local/sbin/qbank-install-desktop-update`，root 拥有并执行；配置在 `/etc/qbank-release-puller.env`（`0600`）。
+- OrangePi 用户模式：`~/qbank/bin/qbank-release-puller`、`~/qbank/bin/qbank-install-desktop-update`；配置在 `~/qbank/config/qbank-release-puller.env`（`0600`）。
+- 两种模式的配置文件都只放 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 和只读 `GITHUB_TOKEN`，以及用户模式需要的 `QBANK_*` 路径覆盖。私有仓库的 Release API 和资产下载需要这个 token；不要把 token 或订阅地址写入仓库。

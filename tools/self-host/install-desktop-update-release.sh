@@ -4,12 +4,15 @@ set -eu
 VERSION="${QBANK_RELEASE_VERSION:?missing release version}"
 printf '%s\n' "$VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' \
   || { echo 'invalid release version' >&2; exit 1; }
-[ "$(id -u)" -eq 0 ] || { echo 'release deployment requires root SSH access' >&2; exit 1; }
+if [ "$(id -u)" -ne 0 ] && [ "${QBANK_ALLOW_NONROOT:-0}" != 1 ]; then
+  echo 'release deployment requires root SSH access unless QBANK_ALLOW_NONROOT=1' >&2
+  exit 1
+fi
 PUBLIC_DOMAIN="${QBANK_PUBLIC_DOMAIN:-qbank.acharrystar.top}"
 printf '%s' "$PUBLIC_DOMAIN" | grep -Eq '^[A-Za-z0-9.-]+$' \
   || { echo 'invalid public domain' >&2; exit 1; }
 
-ROOT=/var/lib/qbank-desktop-updates
+ROOT="${QBANK_DESKTOP_RELEASES_ROOT:-/var/lib/qbank-desktop-updates}"
 RELEASES="$ROOT/releases"
 RELEASE="$RELEASES/$VERSION"
 MACOS_RELEASE="$RELEASES/macos/$VERSION"
@@ -24,8 +27,8 @@ MAC_IN="$STAGING/$MAC_NAME"
 MAC_DMG_IN="$STAGING/$MAC_DMG_NAME"
 WINDOWS_IN="$STAGING/$WINDOWS_NAME"
 MANIFEST_IN="$STAGING/latest.json"
-BACKUPS=/var/backups/qbank-desktop-updates
-DOMAIN_CONFIG=/etc/caddy/qbank-domain.caddy
+BACKUPS="${QBANK_DESKTOP_BACKUPS_ROOT:-/var/backups/qbank-desktop-updates}"
+DOMAIN_CONFIG="${QBANK_DOMAIN_CONFIG:-/etc/caddy/qbank-domain.caddy}"
 DESKTOP_RELEASES_TO_KEEP="${QBANK_DESKTOP_RELEASES_TO_KEEP:-2}"
 
 for file in "$MAC_IN" "$MAC_IN.sig" "$MAC_DMG_IN" "$WINDOWS_IN" "$WINDOWS_IN.sig" \
@@ -49,8 +52,21 @@ if (windows.signature !== fs.readFileSync(`${process.env.QBANK_RELEASE_STAGING |
 NODE
 
 mkdir -p "$RELEASE" "$MACOS_RELEASE" "$WINDOWS_RELEASE" "$BACKUPS"
-chown root:caddy "$ROOT" "$RELEASES" "$RELEASE" "$RELEASES/macos" "$MACOS_RELEASE" "$RELEASES/windows" "$WINDOWS_RELEASE" 2>/dev/null || true
+if [ "$(id -u)" -eq 0 ]; then
+  chown root:caddy "$ROOT" "$RELEASES" "$RELEASE" "$RELEASES/macos" "$MACOS_RELEASE" "$RELEASES/windows" "$WINDOWS_RELEASE" 2>/dev/null || true
+fi
 chmod 0750 "$ROOT" "$RELEASES" "$RELEASE" "$RELEASES/macos" "$MACOS_RELEASE" "$RELEASES/windows" "$WINDOWS_RELEASE"
+
+install_file() {
+  source=$1
+  destination=$2
+  mode=$3
+  if [ "$(id -u)" -eq 0 ]; then
+    install -o root -g caddy -m "$mode" "$source" "$destination"
+  else
+    install -m "$mode" "$source" "$destination"
+  fi
+}
 
 install_immutable() {
   source=$1
@@ -59,7 +75,7 @@ install_immutable() {
   if [ -e "$destination" ]; then
     cmp -s "$source" "$destination" || { echo "immutable release asset differs: $destination" >&2; exit 1; }
   else
-    install -o root -g caddy -m "$mode" "$source" "$destination"
+    install_file "$source" "$destination" "$mode"
   fi
 }
 
@@ -99,7 +115,7 @@ fi
   "../macos/$VERSION/$MAC_DMG_NAME" \
   "../windows/$VERSION/$WINDOWS_NAME" "../windows/$VERSION/$WINDOWS_NAME.sig" \
   "../windows/$VERSION/$SETUP_NAME" "../windows/$VERSION/$PORTABLE_NAME" > SHA256SUMS)
-chown root:caddy "$RELEASE/SHA256SUMS"
+if [ "$(id -u)" -eq 0 ]; then chown root:caddy "$RELEASE/SHA256SUMS"; fi
 chmod 0640 "$RELEASE/SHA256SUMS"
 
 if [ -f "$DOMAIN_CONFIG" ]; then
@@ -114,7 +130,7 @@ if [ -e "$ROOT/latest.json" ]; then
   PREVIOUS_LATEST="$BACKUPS/$(date -u +%Y%m%dT%H%M%SZ)-desktop-latest.json"
   cp -p "$ROOT/latest.json" "$PREVIOUS_LATEST"
 fi
-install -o root -g caddy -m 0640 "$MANIFEST_IN" "$ROOT/.latest-$VERSION.json"
+install_file "$MANIFEST_IN" "$ROOT/.latest-$VERSION.json" 0640
 mv -f "$ROOT/.latest-$VERSION.json" "$ROOT/latest.json"
 
 restore_latest() {

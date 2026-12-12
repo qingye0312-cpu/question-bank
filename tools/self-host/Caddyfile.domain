@@ -39,4 +39,13 @@ https://qbank.acharrystar.top:8443 {
 	bind 127.0.0.1
 	tls /etc/caddy/certs/qbank.acharrystar.top/current/fullchain.pem /etc/caddy/certs/qbank.acharrystar.top/current/key.pem
 	import qbank-routes
+	# 反向代理上游失联时保持 JSON 响应，避免客户端报“云端响应不是有效 JSON”。
+	handle_errors {
+		@qbankApi path /v1/* /health /dormitory*
+		handle @qbankApi {
+			header Content-Type "application/json; charset=utf-8"
+			header Cache-Control "no-store"
+			respond `{"error":{"code":"SERVICE_UNAVAILABLE","message":"题库云端服务暂时不可用，请稍后重试"}}` {http.error.status_code}
+		}
+	}
 }

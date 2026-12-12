@@ -1,0 +1,15 @@
+serverAddr = "8.141.124.97"
+serverPort = 7000
+# 从服务器 /etc/frp/frpc.toml 或秘密管理系统读取，不要提交真实 token。
+auth.token = "REPLACE_WITH_FRP_TOKEN"
+loginFailExit = false
+log.to = "/home/orangepi/qbank/logs/frpc-qbank.log"
+log.level = "info"
+log.maxDays = 7
+
+[[proxies]]
+name = "qbank-web-8013"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8444
+remotePort = 8013

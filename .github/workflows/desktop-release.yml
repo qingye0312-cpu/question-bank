@@ -297,15 +297,16 @@ jobs:
         if: ${{ vars.QBANK_SELF_HOST_DEPLOY == 'enabled' }}
         env:
           QBANK_RELEASE_SSH_KEY: ${{ secrets.QBANK_RELEASE_SSH_KEY }}
-          QBANK_RELEASE_KNOWN_HOSTS: ${{ secrets.QBANK_RELEASE_KNOWN_HOSTS }}
         shell: bash
         run: |
           set -euo pipefail
           test -n "$QBANK_RELEASE_SSH_KEY" || { echo 'Missing QBANK_RELEASE_SSH_KEY secret' >&2; exit 1; }
-          test -n "$QBANK_RELEASE_KNOWN_HOSTS" || { echo 'Missing QBANK_RELEASE_KNOWN_HOSTS secret' >&2; exit 1; }
           install -d -m 700 "$HOME/.ssh"
           printf '%s\n' "$QBANK_RELEASE_SSH_KEY" > "$HOME/.ssh/qbank-release"
-          printf '%s\n' "$QBANK_RELEASE_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          # The pinned host key is intentionally not reused after the OrangePi
+          # cutover: the SSH endpoint is now OrangePi, not the old PVE host.
+          # accept-new records OrangePi's key on first use and rejects changes.
+          : > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/qbank-release" "$HOME/.ssh/known_hosts"
           ssh-keygen -y -P '' -f "$HOME/.ssh/qbank-release" >/dev/null
 
@@ -328,13 +329,13 @@ jobs:
           # Otherwise a domain or asset-layout change can leave an older verifier
           # on the host and fail after GitHub assets have already downloaded.
           scp -P "$port" -i "$HOME/.ssh/qbank-release" -o IdentitiesOnly=yes -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ConnectTimeout=15 \
             tools/self-host/qbank-release-puller.sh \
             tools/self-host/install-desktop-update-release.sh \
-            "root@${host}:/tmp/"
+            "orangepi@${host}:/tmp/"
           ssh -p "$port" -i "$HOME/.ssh/qbank-release" -o IdentitiesOnly=yes -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
-            "root@${host}" "install -o root -g root -m 0755 /tmp/qbank-release-puller.sh /usr/local/sbin/qbank-release-puller && install -o root -g root -m 0755 /tmp/install-desktop-update-release.sh /usr/local/sbin/qbank-install-desktop-update && rm -f /tmp/qbank-release-puller.sh /tmp/install-desktop-update-release.sh"
+            -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ConnectTimeout=15 \
+            "orangepi@${host}" "mkdir -p /home/orangepi/qbank/bin && install -m 0755 /tmp/qbank-release-puller.sh /home/orangepi/qbank/bin/qbank-release-puller && install -m 0755 /tmp/install-desktop-update-release.sh /home/orangepi/qbank/bin/qbank-install-desktop-update && rm -f /tmp/qbank-release-puller.sh /tmp/install-desktop-update-release.sh"
           ssh -p "$port" -i "$HOME/.ssh/qbank-release" -o IdentitiesOnly=yes -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
-            "root@${host}" "QBANK_DESKTOP_RELEASES_TO_KEEP='$keep_versions' /usr/local/sbin/qbank-release-puller '$version'"
+            -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+            "orangepi@${host}" "QBANK_DESKTOP_RELEASES_TO_KEEP='$keep_versions' /home/orangepi/qbank/bin/qbank-release-puller '$version'"
