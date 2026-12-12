@@ -6,22 +6,6 @@
 		header Cache-Control "no-cache"
 		file_server
 	}
-	handle /fishdownload* {
-		root * /var/lib/qbank-desktop-updates/site
-		rewrite * /index.html
-		header Cache-Control "no-cache"
-		file_server
-	}
-	handle /fastdownload/api* {
-		reverse_proxy 127.0.0.1:8090
-	}
-	handle /fastdownload* {
-		root * /var/lib/qbank-fastdownload/site
-		@fastdownloadIndex path /fastdownload /fastdownload/
-		rewrite @fastdownloadIndex /fastdownload/index.html
-		header Cache-Control "no-cache"
-		file_server
-	}
 	handle_path /v1/desktop/releases/* {
 		root * /var/lib/qbank-desktop-updates/releases
 		file_server

@@ -28,7 +28,7 @@ GitHub 相关活动通过已配置的 Clash Verge `7897` 端口执行，不自�
 | `orangepi-ip` | `192.168.0.160:22` | 生产主机（局域网备用） |
 | 公网 `qbank.acharrystar.top:8013` | `8.141.124.97:8013` | 阿里云 frps -> OrangePi frpc -> sslh `8444` -> Caddy `8443` / sshd `22` |
 
-- 运行时目录统一在 `/home/orangepi/qbank`，由 `systemctl --user` 管理：`qbank-auth`、`qbank-fastdownload`、`qbank-homework-timer`、`qbank-dormitory`、`qbank-caddy`、`qbank-sslh`、`qbank-frpc`。
+- 运行时目录统一在 `/home/orangepi/qbank`，由 `systemctl --user` 管理：`qbank-auth`、`qbank-homework-timer`、`qbank-dormitory`、`qbank-caddy`、`qbank-sslh`、`qbank-frpc`。
 - 公网 `8013` 同时承载 HTTPS 和发布 SSH：TLS 由 Caddy 终止，SSH 只允许 `orangepi` 用户；GitHub Release 使用 `orangepi@8.141.124.97:8013`。
 - Caddy 只监听 `127.0.0.1:8443`；`frpc` 连接 `127.0.0.1:8444`（sslh），不要把 `8443` 或 `8444` 直接暴露到公网。
 - 旧 PVE 容器 `101` 的题库服务已停止并移出默认 runlevel。需要回滚时从 PVE 主机 `star` 使用 `pct exec 101 -- ...` 恢复；`8013` 已不再指向容器 `101`。

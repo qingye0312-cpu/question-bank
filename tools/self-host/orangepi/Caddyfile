@@ -15,22 +15,6 @@
 		header Cache-Control "no-cache"
 		file_server
 	}
-	handle /fishdownload* {
-		root * /home/orangepi/qbank/desktop-updates/site
-		rewrite * /index.html
-		header Cache-Control "no-cache"
-		file_server
-	}
-	handle /fastdownload/api* {
-		reverse_proxy 127.0.0.1:8090
-	}
-	handle /fastdownload* {
-		root * /home/orangepi/qbank/app/qbank-fastdownload-site
-		@fastdownloadIndex path /fastdownload /fastdownload/
-		rewrite @fastdownloadIndex /fastdownload/index.html
-		header Cache-Control "no-cache"
-		file_server
-	}
 	redir /homework-timer /homework-timer/ permanent
 	handle_path /homework-timer/api/* {
 		reverse_proxy 127.0.0.1:8093

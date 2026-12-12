@@ -20,8 +20,6 @@ test('deployment scripts default to the canonical domain', () => {
     'tools/self-host/install-domain-certificate-renewal.sh',
     'tools/self-host/install-desktop-update-release.sh',
     'tools/self-host/install-download-page.sh',
-    'tools/self-host/install-fastdownload.sh',
-    'tools/self-host/install-turnserver.sh',
     'tools/self-host/deploy-domain-tls.sh',
   ];
   for (const script of scripts) {
@@ -52,19 +50,10 @@ test('desktop client relies on public TLS instead of the legacy embedded CA', ()
   assert.equal(fs.existsSync(path.join(root, 'desktop/src-tauri/resources/qbank-pve-root-ca.pem')), false);
 });
 
-test('fastdownload server and TLS probe use the canonical domain', () => {
-  for (const file of ['tools/self-host/fastdownload-server/server.mjs', 'tools/self-host/check-public-tls.mjs']) {
-    const text = read(file);
-    assert.match(text, /qbank\.acharrystar\.top:8013/);
-    assert.doesNotMatch(text, /qbank\.creart\.top/);
-  }
-});
-
-test('fastdownload installer replaces the current symlink instead of moving into its target', () => {
-  const text = read('tools/self-host/install-fastdownload.sh');
-  assert.match(text, /rm -f "\$CURRENT"\nln -s "\$release" "\$CURRENT"/);
-  assert.match(text, /rm -f "\$CURRENT"\n    ln -s "\$OLD_TARGET" "\$CURRENT"/);
-  assert.doesNotMatch(text, /mv -f "\$CURRENT\.(?:next|rollback)" "\$CURRENT"/);
+test('TLS probe uses the canonical domain', () => {
+  const text = read('tools/self-host/check-public-tls.mjs');
+  assert.match(text, /qbank\.acharrystar\.top:8013/);
+  assert.doesNotMatch(text, /qbank\.creart\.top/);
 });
 
 test('deploy-domain-tls.sh installs renewal and verifies public TLS', () => {

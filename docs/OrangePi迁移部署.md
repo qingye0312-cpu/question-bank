@@ -14,7 +14,6 @@
    OrangePi 127.0.0.1:8444（sslh，用户级进程）
         ├── TLS  → 127.0.0.1:8443（Caddy）
         │            ├── /v1/*、/health          → qbank-auth 127.0.0.1:8080
-        │            ├── /fastdownload/api/*     → qbank-fastdownload 127.0.0.1:8090
         │            ├── /homework-timer/api/*   → qbank-homework-timer 127.0.0.1:8093
         │            ├── /dormitory*             → qbank-dormitory 127.0.0.1:8081
         │            └── 静态下载页 / 更新源      → ~/qbank/desktop-updates
@@ -33,8 +32,6 @@
 /home/orangepi/qbank/
 ├── app/
 │   ├── qbank-auth/                  # 0.2.50，含 dormitory 处理器
-│   ├── qbank-fastdownload/          # WebRTC 快速下载，含 werift node_modules
-│   ├── qbank-fastdownload-site/     # /fastdownload 静态页
 │   ├── qbank-homework-timer/        # 作业计时 API
 │   ├── qbank-homework-timer-web/    # 作业计时静态页
 │   └── dormitory-rotation/          # 宿舍轮班
@@ -50,7 +47,6 @@
 │   ├── sslh.conf
 │   ├── frpc-qbank.toml
 │   ├── qbank-auth.env               # 0600，含会话密钥与维护者摘要
-│   ├── qbank-fastdownload.env
 │   ├── qbank-homework-timer.env
 │   ├── dormitory-rotation.env
 │   └── qbank-release-puller.env     # 0600，GitHub token 与 Clash 代理
@@ -70,7 +66,6 @@
 | 单元 | 端口 | 说明 |
 | --- | --- | --- |
 | `qbank-auth.service` | `8080` | Node 22，`Restart=always` |
-| `qbank-fastdownload.service` | `8090` | WebRTC，`Restart=always` |
 | `qbank-homework-timer.service` | `8093` | 8091 在 OrangePi 被其他服务占用，故改为 8093，Caddy 已同步 |
 | `qbank-dormitory.service` | `8081` | 宿舍轮班 |
 | `qbank-caddy.service` | `8443` | 仅监听 `127.0.0.1`，admin `127.0.0.1:2020` |
@@ -89,9 +84,9 @@ tail -f ~/qbank/logs/qbank-auth.err
 
 ## 3. 切换时执行的操作
 
-1. 在 OrangePi 复制并验证 `qbank-auth`、`qbank-fastdownload`、`qbank-homework-timer`、`qbank-dormitory`、静态下载页、更新源、证书和四份 env。
-2. 用 `systemctl --user` 启动全部服务，并在 `127.0.0.1:8443` 上逐项验证 `/health`、`/v1/catalog`、两个题库文件、`/download`、`/fastdownload`、`/homework-timer`、`/dormitory`。
-3. 停掉 PVE 的 `qbank-auth`、`qbank-fastdownload`、`qbank-homework-timer`、`dormitory-rotation` 和 PVE 上的证书续期 watchdog。
+1. 在 OrangePi 复制并验证 `qbank-auth`、`qbank-homework-timer`、`qbank-dormitory`、静态下载页、更新源、证书和对应 env。
+2. 用 `systemctl --user` 启动全部服务，并在 `127.0.0.1:8443` 上逐项验证 `/health`、`/v1/catalog`、两个题库文件、`/download`、`/homework-timer`、`/dormitory`。
+3. 停掉 PVE 的 `qbank-auth`、`qbank-homework-timer`、`dormitory-rotation` 和 PVE 上的证书续期 watchdog。
 4. 最终同步 `/var/lib/qbank-auth` 到 OrangePi，逐文件比对 274 个文件的 SHA-256 一致后原子替换数据目录。
 5. 停掉 PVE 的 `frpc`、`sslh`、`caddy`，并执行 `rc-update del` 移出默认 runlevel。
 6. 在 OrangePi 启动 `qbank-frpc`，占用阿里云 frps 的 `8013`；公网立即指向 OrangePi。
@@ -158,11 +153,7 @@ ssh qbank-pve-lan 'pct exec 101 -- rc-service frpc start'
 - 旧 PVE 的 `/root/.acme.sh` 和 2027-01-28 证书仅作历史保留，不再参与生产。
 - 排查入口：`tail -f ~/qbank/logs/qbank-cert-pull.log`、`journalctl --user -u qbank-cert-pull`、`certbot certificates`。
 
-### 6.2 快速下载的 WAN 直连
-
-`QBANK_FASTDOWNLOAD_PUBLIC_ICE_ADDRESS` 已从 PVE 的 `113.200.174.126` 改为 OrangePi 的公网出口 `142.202.241.90`。OrangePi 在 `192.168.0.0/16`，需要把上游路由器的 UDP `42000-42010` 同端口转发到 `192.168.0.160`，WAN WebRTC 直连才会生效；未配置时仍会走阿里云 `qbank-frps:8004/tcp` 的 TURN 回退。
-
-### 6.3 GitHub Release
+### 6.2 GitHub Release
 
 发布工作流已改为使用 `orangepi@8.141.124.97:8013` 和用户空间路径：
 
@@ -172,7 +163,7 @@ ssh qbank-pve-lan 'pct exec 101 -- rc-service frpc start'
 - 现有的 `QBANK_RELEASE_SSH_KEY` 私钥对应的公钥已追加到 OrangePi 的 `~/.ssh/authorized_keys`。
 - `QBANK_RELEASE_KNOWN_HOSTS` 不再使用（8013 的 SSH 主机键已从 PVE 变为 OrangePi）；工作流使用 `accept-new` 首次记录 OrangePi 主机键。GitHub 变量保持 `QBANK_RELEASE_SSH_HOST=8.141.124.97`、`QBANK_RELEASE_SSH_PORT=8013`。
 
-### 6.4 本机 SSH 配置
+### 6.3 本机 SSH 配置
 
 `~/.ssh/config` 里的 `qbank-pve` 仍写死 `8.141.124.97:8013`，现在会落到 OrangePi 且以 `root` 登录会失败。建议改为：
 
@@ -197,15 +188,15 @@ Host qbank-pve
 ssh-keygen -R '[8.141.124.97]:8013'
 ```
 
-### 6.5 PVE 冷备（2026-12-12 已完成）
+### 6.4 PVE 冷备（2026-12-12 已完成）
 
 - PVE 容器 `101` 已执行 `pct stop 101`，当前为 `stopped`；容器磁盘、数据和服务脚本都保留，回滚时 `pct start 101` 即可。
 - `8012` 由容器 `100` 提供，和容器 `101` 无关，已验证仍然正常。
-- 容器 `101` 的 `qbank-auth/qbank-fastdownload/qbank-homework-timer/dormitory-rotation/caddy/sslh/frpc` 已移出默认 runlevel，即使启动容器也不会自动拉起题库服务。
+- 容器 `101` 的 `qbank-auth/qbank-homework-timer/dormitory-rotation/caddy/sslh/frpc` 已移出默认 runlevel，即使启动容器也不会自动拉起题库服务。
 - 不要在 OrangePi 运行时手动启动容器 `101` 的 `frpc`，否则会和 OrangePi 争抢阿里云 `8013`。
 - 彻底删除容器 `101` 前，先确认 OrangePi 的每日备份可用并已复制到异地。
 
-### 6.6 数据备份（已配置，2026-12-12）
+### 6.5 数据备份（已配置，2026-12-12）
 
 OrangePi 用户级 `qbank-backup.timer` 每天 03:30（随机延迟 15 分钟）执行 `~/qbank/bin/qbank-backup`：
 
@@ -222,11 +213,10 @@ OrangePi 用户级 `qbank-backup.timer` 每天 03:30（随机延迟 15 分钟）
 - [x] `https://qbank.acharrystar.top:8013/health` 返回 `qbank-auth 0.2.50` JSON
 - [x] `/v1/catalog` 返回 v34/1229 与 v16/1141 两个题库
 - [x] `POST /v1/uploads` 返回 JSON `401 LOGIN_REQUIRED`，不再是无效 JSON
-- [x] `/download`、`/fastdownload`、`/homework-timer/`、`/dormitory` 均 200
+- [x] `/download`、`/homework-timer/`、`/dormitory` 均 200
 - [x] 274 个 `qbank-auth` 数据文件 SHA-256 与切换时 PVE 一致
 - [x] OrangePi 用户级 systemd 全部 `enabled` 且 `active`
 - [x] 公网 SSH `8013` 可登录 `orangepi`，GitHub Release 公钥已授权
 - [x] 非 root 用户完整跑通 Release 0.2.29 的拉取、校验、安装、HTTPS 验证
 - [x] 证书自动续期（见 6.1）
-- [x] 每日同机数据备份（见 6.6）
-- [ ] 路由器 UDP `42000-42010` 转发到 OrangePi（见 6.2）
+- [x] 每日同机数据备份（见 6.5）

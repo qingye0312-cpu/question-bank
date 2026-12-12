@@ -37,25 +37,6 @@ WantedBy=default.target
 ```
 
 ```ini
-# ~/.config/systemd/user/qbank-fastdownload.service
-[Unit]
-Description=QBank fast download (WebRTC)
-After=network-online.target
-Wants=network-online.target
-[Service]
-Type=simple
-WorkingDirectory=/home/orangepi/qbank/app/qbank-fastdownload/server
-EnvironmentFile=/home/orangepi/qbank/config/qbank-fastdownload.env
-ExecStart=/home/orangepi/qbank/bin/node server.mjs
-Restart=always
-RestartSec=3
-StandardOutput=append:/home/orangepi/qbank/logs/qbank-fastdownload.log
-StandardError=append:/home/orangepi/qbank/logs/qbank-fastdownload.err
-[Install]
-WantedBy=default.target
-```
-
-```ini
 # ~/.config/systemd/user/qbank-homework-timer.service
 [Unit]
 Description=QBank homework timer API
@@ -145,11 +126,11 @@ StandardError=append:/home/orangepi/qbank/logs/qbank-frpc.err
 WantedBy=default.target
 ```
 
-启用的顺序：`qbank-caddy`、`qbank-sslh`、`qbank-auth`、`qbank-fastdownload`、`qbank-homework-timer`、`qbank-dormitory`、`qbank-frpc`。
+启用的顺序：`qbank-caddy`、`qbank-sslh`、`qbank-auth`、`qbank-homework-timer`、`qbank-dormitory`、`qbank-frpc`。
 
 ```sh
 systemctl --user daemon-reload
-systemctl --user enable --now qbank-caddy qbank-sslh qbank-auth qbank-fastdownload \
+systemctl --user enable --now qbank-caddy qbank-sslh qbank-auth \
   qbank-homework-timer qbank-dormitory qbank-frpc
 loginctl enable-linger orangepi
 ```
@@ -218,7 +199,6 @@ WantedBy=timers.target
 | --- | --- |
 | qbank-auth | `127.0.0.1:8080` |
 | qbank-dormitory | `127.0.0.1:8081` |
-| qbank-fastdownload | `127.0.0.1:8090` |
 | qbank-homework-timer | `127.0.0.1:8093` |
 | Caddy | `127.0.0.1:8443` |
 | sslh | `127.0.0.1:8444` |
