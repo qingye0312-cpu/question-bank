@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sha256, parseDelta} from '../desktop/shared/intake.ts';
 import {unpackText} from '../desktop/shared/codec.ts';
-import {buildConfirmedUpload, UPLOAD_LIMITS} from '../web/src/intake-upload.ts';
+import {buildConfirmedUpload, buildConfirmedUploadBatch, UPLOAD_LIMITS} from '../web/src/intake-upload.ts';
 
 const bank = {bank_id: 'ad50971f-66af-51c2-bb0e-dc798b03b369', name: 'HarmonyOS 初级认证'};
 const at = '2026-12-14T00:40:00.000Z';
@@ -34,6 +34,28 @@ test('web intake builds the same confirmed upload package accepted by qbank-auth
   assert.equal(parsed.questions[0].sources[0].kind, 'model_reply');
   assert.equal(parsed.questions[0].options.length, 2);
   assert.equal(new Set(parsed.questions[0].options.map(option => option.option_id)).size, 2);
+});
+
+
+test('web intake packages multiple questions into one atomic upload batch', () => {
+  sequence = 0;
+  const second = JSON.stringify({
+    format: 'qbank-photo-question-1', type: 'single', stem: '第二道网页批次题',
+    options: [{key: 'A', content: '选项 A'}, {key: 'B', content: '选项 B'}],
+    answer: ['B'], answer_origin: 'inferred', explanation: '第二题解析',
+    model: {name: '验收模型', version: '1.0', version_source: 'user'}, warnings: [],
+  });
+  const built = buildConfirmedUploadBatch(bank, [sample, second], at, batch, id);
+  assert.equal(built.questions.length, 2);
+  assert.equal(built.replies.length, 2);
+  assert.equal(built.questions[0].stem, '网页录题验收题干');
+  assert.equal(built.questions[1].stem, '第二道网页批次题');
+  assert.notEqual(built.questions[0].question_id, built.questions[1].question_id);
+  const parsed = parseDelta(built.deltaText);
+  assert.equal(parsed.delta.question_count, 2);
+  assert.equal(parsed.questions.length, 2);
+  assert.equal(parsed.questions[1].answer[0], 'B');
+  assert.equal(unpackText(built.body.package, 'qbank-upload-1', UPLOAD_LIMITS), built.deltaText);
 });
 
 test('web intake rejects incomplete model replies before creating a package', () => {

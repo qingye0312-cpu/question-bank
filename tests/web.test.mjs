@@ -81,6 +81,9 @@ test('web upload uses an exclusive progress page and a cross-tab lock', () => {
   const service = read('cloud/qbank-auth/service.cjs');
   assert.match(intake, /upload-page/);
   assert.match(intake, /独占上传/);
+  assert.match(intake, /intake-batch/);
+  assert.match(intake, /全部上传/);
+  assert.match(intake, /buildConfirmedUploadBatch/);
   assert.match(intake, /qbank-upload-v1/);
   assert.match(intake, /beforeunload/);
   assert.match(intake, /uploading\.current/);

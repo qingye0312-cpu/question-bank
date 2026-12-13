@@ -558,6 +558,36 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .intake-explanation { font-size: 12.5px; line-height: 1.8; color: var(--ink-soft); white-space: pre-wrap; margin: 0; }
 .intake-warning { margin: 10px 0 0; font-size: 11.5px; line-height: 1.7; color: var(--amber); background: var(--amber-soft); padding: 8px 10px; }
 .intake-note { font-size: 11.5px; line-height: 1.7; color: var(--muted); margin: 14px 0 0; }
+.intake-batch { margin-top: 16px; border: 1px solid var(--line); border-top: 3px solid var(--pine); background: var(--paper); }
+.intake-batch-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 10px 13px; border-bottom: 1px solid var(--line);
+}
+.intake-batch-head > div { display: flex; align-items: baseline; gap: 8px; }
+.intake-batch-head h3 { font-family: var(--serif); font-size: 16px; margin: 0; font-weight: 600; }
+.intake-batch-head span { color: var(--muted); font-size: 11px; }
+.intake-batch-head .text-button { color: var(--muted); font-size: 11.5px; }
+.intake-batch-head .text-button:hover { color: var(--danger); }
+.intake-batch-list { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; }
+.intake-batch-list li {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) 32px; gap: 8px;
+  align-items: start; padding: 10px 12px; border-top: 1px solid var(--line);
+}
+.intake-batch-index { font-family: var(--serif); font-size: 11px; color: var(--muted); padding-top: 2px; }
+.intake-batch-main { min-width: 0; }
+.intake-batch-main > div { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 10.5px; }
+.intake-batch-main p {
+  font-family: var(--serif); font-size: 13.5px; line-height: 1.6; margin: 4px 0 0;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.intake-batch-answer { color: var(--ink-soft); }
+.intake-batch-remove {
+  width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 3px; background: transparent; color: var(--muted); padding: 0;
+}
+.intake-batch-remove:hover { background: var(--danger-soft); color: var(--danger); }
+.intake-actions-three { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 8px; }
+.intake-actions-three button { justify-content: center; }
 .intake-body { overflow-y: auto; min-height: 0; padding-right: 4px; }
 .intake-footer { flex-shrink: 0; background: var(--surface); }
 .intake-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 16px; border-top: 1px solid var(--line); padding-top: 15px; }
@@ -609,6 +639,12 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .upload-question > span { display: block; font-size: 10.5px; letter-spacing: .1em; color: var(--muted); margin-bottom: 6px; }
 .upload-question p { font-family: var(--serif); font-size: 17px; line-height: 1.65; margin: 0 0 5px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .upload-question small { color: var(--muted); font-size: 11.5px; }
+.upload-question-list {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px;
+  max-height: 190px; overflow-y: auto;
+}
+.upload-question-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: 12.5px; line-height: 1.65; }
+.upload-question-list li > span:last-child { overflow-wrap: anywhere; }
 .upload-steps { list-style: none; padding: 0; margin: 20px 0 14px; display: grid; gap: 9px; }
 .upload-step { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; }
 .upload-step-mark {
@@ -721,6 +757,9 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
   .intake-json-head { flex-wrap: wrap; }
   .intake-actions { flex-wrap: wrap; }
   .intake-actions button { flex: 1 1 auto; }
+  .intake-actions-three { display: flex; flex-wrap: wrap; }
+  .intake-actions-three button { flex: 1 1 45%; }
+  .intake-actions-three .primary { flex-basis: 100%; }
   .upload-page { padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
   .upload-shell { padding: 22px 18px calc(24px + env(safe-area-inset-bottom, 0px)); }
   .upload-shell h1 { font-size: 26px; }

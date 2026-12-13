@@ -1,13 +1,15 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {
-  AlertTriangle, ArrowLeft, Check, CheckCircle2, Copy, FilePlus2, Loader2, Lock, X,
+  AlertTriangle, ArrowLeft, Check, CheckCircle2, Copy, FilePlus2, Loader2, Lock, Trash2, X,
 } from 'lucide-react';
 import type {CloudManifest} from '../../desktop/shared/sync';
 import {MODEL_PROMPT} from '../../desktop/src/generated/client-assets';
-import {parseModelReply, type IntakeQuestion, type ModelReply} from '../../desktop/shared/intake';
+import {
+  identityKey, parseModelReply, type IntakeQuestion, type ModelReply,
+} from '../../desktop/shared/intake';
 import {typeNames} from '../../miniprogram/miniprogram/core/search';
 import {ApiError, request} from './api';
-import {buildConfirmedUpload, type ConfirmedUpload} from './intake-upload';
+import {buildConfirmedUploadBatch, newId, type ConfirmedUpload} from './intake-upload';
 import {authed, type Access} from './session';
 
 type UploadBank = {bank_id: string; name: string};
@@ -26,17 +28,22 @@ type UploadResult = {receipt: Receipt};
 type Phase = 'edit' | 'uploading' | 'success' | 'error';
 type Stage = 'wait' | 'send' | 'merge' | 'done';
 
+type BatchItem = {id: string; text: string; reply: ModelReply; addedAt: string};
+
 type Uploaded = {
   receipt: Receipt;
   bank: UploadBank;
-  question: IntakeQuestion;
-  reply: ModelReply;
+  questions: IntakeQuestion[];
+  replies: ModelReply[];
   duplicate: boolean;
 };
 
 type LockManagerLike = {
   request<T>(name: string, options: {mode: 'exclusive'}, callback: () => Promise<T>): Promise<T>;
 };
+
+const BATCH_PREFIX = 'qbank-web-batch-v1:';
+const MAX_BATCH = 1000;
 
 const STAGES: {key: Stage | 'prepare'; label: string}[] = [
   {key: 'prepare', label: '校验并打包'},
@@ -63,6 +70,52 @@ function replyAnswer(reply: ModelReply): string {
   return reply.answer.join('、');
 }
 
+function batchKey(bankId: string): string {
+  return `${BATCH_PREFIX}${bankId}`;
+}
+
+function readBatch(bankId: string): BatchItem[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(batchKey(bankId)) || '[]');
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set<string>();
+    const items: BatchItem[] = [];
+    for (const value of raw.slice(0, MAX_BATCH)) {
+      if (!value || typeof value.text !== 'string') continue;
+      try {
+        const reply = parseModelReply(value.text);
+        const key = identityKey(reply);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push({
+          id: typeof value.id === 'string' && value.id ? value.id : newId(),
+          text: value.text,
+          reply,
+          addedAt: typeof value.addedAt === 'string' ? value.addedAt : new Date().toISOString(),
+        });
+      } catch {
+        // Drop only the damaged item; the rest of the local batch remains.
+      }
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+function writeBatch(bankId: string, items: BatchItem[]): boolean {
+  try {
+    localStorage.setItem(batchKey(bankId), JSON.stringify(items.map(item => ({
+      id: item.id,
+      text: item.text,
+      addedAt: item.addedAt,
+    }))));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function IntakeDialog({access, catalog, currentBankId, onClose, onUploaded, onExclusiveChange}: {
   access: Access | undefined;
   catalog: CloudManifest[];
@@ -78,13 +131,14 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
     return access.banks.map(bank => ({bank_id: bank.bank_id, name: bank.name}));
   }, [access, catalog]);
 
-  const [bankId, setBankId] = useState(() => banks.some(bank => bank.bank_id === currentBankId)
-    ? currentBankId : banks[0]?.bank_id || '');
+  const initialBankId = banks.some(bank => bank.bank_id === currentBankId) ? currentBankId : banks[0]?.bank_id || '';
+  const [bankId, setBankId] = useState(initialBankId);
+  const [batch, setBatch] = useState<BatchItem[]>(() => initialBankId ? readBatch(initialBankId) : []);
   const [text, setText] = useState('');
   const [reply, setReply] = useState<ModelReply | null>(null);
   const [parsedFrom, setParsedFrom] = useState('');
   const [busy, setBusy] = useState<'parse' | ''>('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(() => batch.length ? `已从本机恢复 ${batch.length} 题待上传批次。` : '');
   const [promptCopied, setPromptCopied] = useState(false);
   const [phase, setPhase] = useState<Phase>('edit');
   const [stage, setStage] = useState<Stage>('wait');
@@ -98,6 +152,13 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
   const bank = banks.find(item => item.bank_id === bankId);
 
   useEffect(() => {
+    if (!banks.length || banks.some(item => item.bank_id === bankId)) return;
+    const next = banks.some(item => item.bank_id === currentBankId) ? currentBankId : banks[0].bank_id;
+    setBankId(next);
+    setBatch(readBatch(next));
+  }, [banks, bankId, currentBankId]);
+
+  useEffect(() => {
     if (phase !== 'uploading') return;
     const guard = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -107,8 +168,20 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
     return () => window.removeEventListener('beforeunload', guard);
   }, [phase]);
 
-  function validate(): ModelReply {
-    return parseModelReply(text);
+  function focusEditor() {
+    window.setTimeout(() => textarea.current?.focus(), 0);
+  }
+
+  function changeBank(next: string) {
+    if (next === bankId) return;
+    writeBatch(bankId, batch);
+    setBankId(next);
+    setBatch(readBatch(next));
+    setText('');
+    setReply(null);
+    setParsedFrom('');
+    setMessage('');
+    setPending(null);
   }
 
   function parseOnly() {
@@ -116,10 +189,10 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
     setBusy('parse');
     setMessage('');
     try {
-      const value = validate();
+      const value = parseModelReply(text);
       setReply(value);
       setParsedFrom(text);
-      setMessage('校验通过，请核对下方预览后再提交。');
+      setMessage('校验通过，可以加入本地上传批次。');
     } catch (error) {
       setReply(null);
       setParsedFrom('');
@@ -127,6 +200,51 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
     } finally {
       setBusy('');
     }
+  }
+
+  function addToBatch() {
+    if (busy || !bank) return;
+    let value: ModelReply;
+    try {
+      value = parseModelReply(text);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    if (batch.length >= MAX_BATCH) {
+      setMessage(`单次最多 ${MAX_BATCH} 题，请先上传当前批次。`);
+      return;
+    }
+    const key = identityKey(value);
+    if (batch.some(item => identityKey(item.reply) === key)) {
+      setMessage('批次里已有相同题干和选项的题目，请先移除或修改后再加入。');
+      return;
+    }
+    const next = [...batch, {id: newId(), text, reply: value, addedAt: new Date().toISOString()}];
+    setBatch(next);
+    const saved = writeBatch(bankId, next);
+    setText('');
+    setReply(null);
+    setParsedFrom('');
+    setMessage(saved
+      ? `已加入批次，共 ${next.length} 题；可以继续粘贴下一题。`
+      : `已加入当前批次，共 ${next.length} 题；本机存储空间不足，关闭页面后可能无法恢复。`);
+    focusEditor();
+  }
+
+  function removeFromBatch(id: string) {
+    const next = batch.filter(item => item.id !== id);
+    setBatch(next);
+    writeBatch(bankId, next);
+    setMessage(next.length ? `批次剩余 ${next.length} 题。` : '批次已清空。');
+  }
+
+  function clearBatch() {
+    if (!batch.length) return;
+    if (!window.confirm(`清空当前题库的 ${batch.length} 题待上传批次？`)) return;
+    setBatch([]);
+    writeBatch(bankId, []);
+    setMessage('批次已清空。');
   }
 
   async function copyPrompt() {
@@ -159,14 +277,18 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
 
   async function startUpload(reuse?: ConfirmedUpload) {
     if (uploading.current || phase === 'uploading' || !bank) return;
+    if (!reuse && !batch.length) {
+      setMessage('请先把题目加入批次，再统一上传。');
+      return;
+    }
     uploading.current = true;
     setUploadError('');
     setUploaded(null);
     setMessage('');
-    let built = reuse || pending;
+    let built = reuse;
     if (!built) {
       try {
-        built = buildConfirmedUpload(bank, text);
+        built = buildConfirmedUploadBatch(bank, batch.map(item => item.text));
       } catch (error) {
         setMessage(error instanceof Error ? error.message : String(error));
         uploading.current = false;
@@ -190,7 +312,6 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
           timeoutMs: 60_000,
         }));
       });
-      // Do not flash the progress page when the service replies immediately.
       const remain = 700 - (Date.now() - started);
       if (remain > 0) await wait(remain);
       const receipt = result.receipt;
@@ -202,11 +323,13 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
       setUploaded({
         receipt,
         bank,
-        question: built.question,
-        reply: built.reply,
+        questions: built.questions,
+        replies: built.replies,
         duplicate: alreadyExists,
       });
       setPhase('success');
+      setBatch([]);
+      writeBatch(bankId, []);
       onUploaded();
     } catch (error) {
       const api = error instanceof ApiError ? error : null;
@@ -230,7 +353,7 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
     setUploadError('');
     setPending(null);
     setStage('wait');
-    window.setTimeout(() => textarea.current?.focus(), 0);
+    focusEditor();
   }
 
   function continueEditing() {
@@ -244,7 +367,7 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
     setUploadError('');
     setMessage('');
     setStage('wait');
-    window.setTimeout(() => textarea.current?.focus(), 0);
+    focusEditor();
   }
 
   if (!access) {
@@ -279,8 +402,8 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
       <header className="intake-head">
         <div>
           <p className="eyebrow"><FilePlus2 size={15}/> 录题 · 大模型单题</p>
-          <h2>粘贴校验后提交到云端</h2>
-          <p className="muted">复用桌面端同一套 `parseModelReply` 和标准题目校验；只接受保留模型来源的新题。</p>
+          <h2>加入批次后统一上传</h2>
+          <p className="muted">逐题粘贴、校验并加入本机批次，最后一次性提交。复用桌面端 `parseModelReply` 和标准题目校验。</p>
         </div>
         <button className="icon-button" type="button" aria-label="关闭录题" disabled={!!busy} onClick={onClose}><X size={18}/></button>
       </header>
@@ -288,7 +411,7 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
       {banks.length === 0 ? <p className="intake-empty">当前账号没有可上传的云端题库。请先在「账号与权限」中申请题库维护权限，并由管理员批准。</p> : <>
         <div className="intake-body">
           <label className="intake-bank">目标题库
-            <select value={bankId} onChange={event => { setBankId(event.target.value); setMessage(''); }} disabled={!!busy}>
+            <select value={bankId} onChange={event => changeBank(event.target.value)} disabled={!!busy}>
               {banks.map(item => <option key={item.bank_id} value={item.bank_id}>{item.name}</option>)}
             </select>
           </label>
@@ -304,7 +427,7 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
               setText(event.target.value);
               setMessage('');
               if (parsedFrom !== event.target.value) setReply(null);
-            }} rows={9} spellCheck={false} disabled={!!busy} placeholder={'粘贴单题 JSON，支持带 ```json 代码块。\n\n格式：format / type / stem / options / answer / answer_origin / explanation / model / warnings'}/>
+            }} rows={8} spellCheck={false} disabled={!!busy} placeholder={'粘贴单题 JSON，支持带 ```json 代码块。\n\n格式：format / type / stem / options / answer / answer_origin / explanation / model / warnings'}/>
           </div>
 
           <details className="intake-format">
@@ -330,7 +453,7 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
 }`}</pre>
           </details>
 
-          {reply && <section className="intake-preview" aria-label="题目预览">
+          {reply && <section className="intake-preview" aria-label="当前题目预览">
             <div className="intake-preview-head">
               <span className={`type-chip ${reply.type}`}>{typeNames[reply.type]}</span>
               <span>{reply.model.name} / {reply.model.version}</span>
@@ -342,15 +465,33 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
             {reply.warnings.length > 0 && <p className="intake-warning">模型提示：{reply.warnings.join('；')}</p>}
           </section>}
 
-          <p className="intake-note">网页不保存草稿，提交后立即进入云端合并；请先用「校验内容」核对预览。上传权限与桌面端、小程序一致。</p>
+          {batch.length > 0 && <section className="intake-batch" aria-label="待上传题目批次">
+            <div className="intake-batch-head">
+              <div><h3>待上传批次</h3><span>{batch.length} 题</span></div>
+              <button type="button" className="text-button" onClick={clearBatch}>清空</button>
+            </div>
+            <ol className="intake-batch-list">
+              {batch.map((item, index) => <li key={item.id}>
+                <span className="intake-batch-index">{String(index + 1).padStart(2, '0')}</span>
+                <div className="intake-batch-main">
+                  <div><span className={`type-chip ${item.reply.type}`}>{typeNames[item.reply.type]}</span><span className="intake-batch-answer">答案 {replyAnswer(item.reply)}</span></div>
+                  <p>{item.reply.stem}</p>
+                </div>
+                <button type="button" className="intake-batch-remove" aria-label={`移除第 ${index + 1} 题`} title="从批次移除" onClick={() => removeFromBatch(item.id)}><Trash2 size={15}/></button>
+              </li>)}
+            </ol>
+          </section>}
+
+          <p className="intake-note">批次保存在本机浏览器，按题库分开保存；关闭页面后再次打开仍可继续。全部上传只发送一次云端请求。</p>
         </div>
 
         <div className="intake-footer">
-          <div className="intake-actions">
+          <div className="intake-actions intake-actions-three">
             <button type="button" disabled={!!busy || !text.trim() || !bank} onClick={parseOnly}>{busy === 'parse' ? '正在校验…' : '校验内容'}</button>
-            <button className="primary" type="button" disabled={!!busy || !text.trim() || !bank} onClick={() => void startUpload()}>校验并提交</button>
+            <button type="button" disabled={!!busy || !text.trim() || !bank} onClick={addToBatch}>加入批次</button>
+            <button className="primary" type="button" disabled={!!busy || !batch.length || !bank} onClick={() => void startUpload()}>全部上传（{batch.length} 题）</button>
           </div>
-          {message && <p className="intake-message" role="status">{message}</p>}
+          {message && <p className={`intake-message ${/^(已加入批次|已从本机恢复|校验通过|批次剩余|批次已清空)/.test(message) ? 'success' : ''}`} role="status">{message}</p>}
         </div>
       </>}
     </section>
@@ -372,6 +513,9 @@ function UploadExperience({phase, stage, pending, uploaded, bank, error, retryab
 }) {
   const activeIndex = stage === 'wait' ? 1 : stage === 'send' ? 2 : stage === 'merge' ? 3 : 4;
   const label = uploaded?.receipt.release_version_label || `v${uploaded?.receipt.release_version || ''}`;
+  const count = pending?.questions.length || uploaded?.questions.length || 0;
+  const added = uploaded?.receipt.added_count || 0;
+  const skipped = uploaded?.receipt.duplicate_count || 0;
 
   return <div className="upload-page" role="dialog" aria-modal="true" aria-label="独占上传题目">
     <div className="upload-shell">
@@ -384,7 +528,7 @@ function UploadExperience({phase, stage, pending, uploaded, bank, error, retryab
       {phase === 'uploading' && <>
         <div className="upload-spinner" aria-hidden="true"><Loader2 size={34} className="spin"/></div>
         <p className="upload-eyebrow">上传中</p>
-        <h1>正在上传题目</h1>
+        <h1>正在上传 {count} 道题</h1>
         <p className="upload-lead">上传完成前请不要关闭、刷新或离开此页面。当前页面会独占上传通道。</p>
 
         <div className="upload-target">
@@ -392,9 +536,9 @@ function UploadExperience({phase, stage, pending, uploaded, bank, error, retryab
           <b>{bank?.name || '未选择题库'}</b>
         </div>
         {pending && <div className="upload-question">
-          <span>题目</span>
-          <p>{pending.question.stem}</p>
-          <small>{typeNames[pending.reply.type]} · 答案 {replyAnswer(pending.reply)}</small>
+          <span>本批次 {pending.questions.length} 题</span>
+          <p>{pending.questions[0]?.stem}</p>
+          <small>{typeNames[pending.replies[0]?.type]} · 首题答案 {replyAnswer(pending.replies[0])}{pending.questions.length > 1 ? ` · 另有 ${pending.questions.length - 1} 题` : ''}</small>
         </div>}
 
         <ol className="upload-steps" aria-label="上传进度">
@@ -415,19 +559,24 @@ function UploadExperience({phase, stage, pending, uploaded, bank, error, retryab
         <p className="upload-eyebrow">上传结果</p>
         <h1>上传完成</h1>
         <p className="upload-lead">{uploaded.duplicate
-          ? '云端已有这道题，没有重复合并。'
-          : '题目已合并到云端正式题库。'}</p>
+          ? '本批次题目云端均已有，没有重复合并。'
+          : `本批次 ${uploaded.questions.length} 题已提交，云端完成合并。`}</p>
 
         <dl className="upload-summary">
           <div><dt>题库</dt><dd>{uploaded.bank.name}</dd></div>
-          <div><dt>结果</dt><dd>{uploaded.duplicate ? '已存在，未重复合并' : `新增 ${uploaded.receipt.added_count} 题`}</dd></div>
+          <div><dt>本批次</dt><dd>{uploaded.questions.length} 题</dd></div>
+          <div><dt>结果</dt><dd>{uploaded.duplicate ? '已存在，未重复合并' : `新增 ${added} 题${skipped ? ` · 跳过 ${skipped} 题重复` : ''}`}</dd></div>
           <div><dt>正式版本</dt><dd>{label}</dd></div>
-          <div><dt>题目状态</dt><dd>{uploaded.duplicate ? '沿用云端现有题目' : `${typeNames[uploaded.question.type]} · 待复核`}</dd></div>
         </dl>
         <div className="upload-question">
           <span>已上传题目</span>
-          <p>{uploaded.question.stem}</p>
-          <small>答案 {replyAnswer(uploaded.reply)}</small>
+          <ul className="upload-question-list">
+            {uploaded.questions.slice(0, 8).map((question, index) => <li key={question.question_id}>
+              <span className={`type-chip ${question.type}`}>{typeNames[question.type]}</span>
+              <span>{question.stem}</span>
+            </li>)}
+          </ul>
+          {uploaded.questions.length > 8 && <small>另有 {uploaded.questions.length - 8} 题已合并。</small>}
         </div>
         <div className="upload-actions">
           <button className="primary" type="button" onClick={onFinish}>完成并返回</button>
@@ -441,10 +590,10 @@ function UploadExperience({phase, stage, pending, uploaded, bank, error, retryab
         <p className="upload-eyebrow">上传结果</p>
         <h1>上传未完成</h1>
         <p className="upload-lead">{error || '上传请求未能完成，请重试。'}</p>
-        <p className="upload-note">题目可能尚未写入云端；输入内容和已生成的批次仍保留，重试会复用同一批次，云端已保存时不会重复合并。</p>
+        <p className="upload-note">题目可能尚未写入云端；本机批次和输入内容仍保留，重试会复用同一批次，云端已保存时不会重复合并。</p>
         <div className="upload-actions">
           {retryable && <button className="primary" type="button" onClick={onRetry}>重试上传</button>}
-          <button type="button" onClick={onBack}>返回修改</button>
+          <button type="button" onClick={onBack}>返回批次</button>
           <button type="button" onClick={onFinish}>关闭</button>
         </div>
       </>}
