@@ -112,7 +112,7 @@ export function AuthDialog({open, onClose, onDone, catalog}: {
         <button type="button" role="tab" aria-selected={mode === 'reset'} className={mode === 'reset' ? 'active' : ''} disabled={busy} onClick={() => switchMode('reset')}>重置密码</button>
       </div>
 
-      {mode === 'login' && <form className="auth-form" onSubmit={submitLogin}>
+      {mode === 'login' && <form className="auth-form" key="login" onSubmit={submitLogin}>
         <p className="auth-lead">搜题和看答案不需要登录。登录后可查看自己的题库权限、申请更多权限；有管理权限的账号可以在这里审批和分配权限。</p>
         <label>手机号<input required type="tel" inputMode="tel" autoComplete="tel" value={phone} disabled={busy} onChange={event => setPhone(event.target.value)} placeholder="中国大陆 11 位手机号"/></label>
         <label>密码<input required type="password" autoComplete="current-password" value={password} disabled={busy} onChange={event => setPassword(event.target.value)}/></label>
@@ -120,7 +120,7 @@ export function AuthDialog({open, onClose, onDone, catalog}: {
         <p className="auth-footnote">网页登录使用独立会话，不会挤掉同一账号的桌面端或小程序登录。最高权限密钥仍只在桌面端使用；网页权限管理需要已获维护者管理权限的手机号账号。</p>
       </form>}
 
-      {mode === 'register' && <form className="auth-form" onSubmit={submitRegister}>
+      {mode === 'register' && <form className="auth-form" key="register" onSubmit={submitRegister}>
         <p className="auth-lead">注册后用同一手机号登录桌面端、小程序和网页版。提交后需要管理员批准题库权限。</p>
         <label>手机号<input required type="tel" inputMode="tel" autoComplete="tel" value={phone} disabled={busy} onChange={event => setPhone(event.target.value)} placeholder="中国大陆 11 位手机号"/></label>
         <div className="auth-grid">
@@ -146,7 +146,7 @@ export function AuthDialog({open, onClose, onDone, catalog}: {
         <button className="primary wide" type="submit" disabled={busy || (!selectedBanks.length && !requestExport) || !registrationReady}>{busy ? '正在提交…' : '提交注册并登录'}</button>
       </form>}
 
-      {mode === 'reset' && <form className="auth-form" onSubmit={submitReset}>
+      {mode === 'reset' && <form className="auth-form" key="reset" onSubmit={submitReset}>
         <p className="auth-lead">一次性重置码由管理员生成并转交。重置后原有题库权限会被清空，需要重新审批。</p>
         <label>手机号<input required type="tel" inputMode="tel" autoComplete="tel" value={phone} disabled={busy} onChange={event => setPhone(event.target.value)}/></label>
         <label>一次性重置码<input required autoComplete="one-time-code" value={resetToken} disabled={busy} onChange={event => setResetToken(event.target.value)}/><small>管理员发放，24 小时内有效</small></label>

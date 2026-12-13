@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {Check, Copy, KeyRound, RefreshCw, ShieldCheck, X} from 'lucide-react';
+import {ArrowLeft, Check, Copy, KeyRound, RefreshCw, ShieldCheck} from 'lucide-react';
 import type {CloudManifest} from '../../desktop/shared/sync';
 import {ApiError, request} from './api';
 import {authed, hasPermission, refreshAccess, type Access} from './session';
@@ -171,14 +171,14 @@ export function AdminPanel({access, catalog, onClose, onChanged}: {
   }}>
     <section className="admin-sheet" role="dialog" aria-modal="true" aria-label="权限管理">
       <header className="admin-head">
-        <div>
+        <div className="sheet-toolbar">
+          <button className="sheet-exit" type="button" aria-label="退出权限管理" onClick={onClose} disabled={busy}><ArrowLeft size={17}/>退出</button>
+          <button className="toolbar-action" type="button" disabled={busy || loading} onClick={() => void run(async () => { await refresh(); setMessage('列表已刷新。'); })}><RefreshCw size={16}/>刷新</button>
+        </div>
+        <div className="admin-heading">
           <p className="eyebrow"><ShieldCheck size={15}/> 权限管理</p>
           <h2>审批申请与分配题库权限</h2>
           <p className="muted">这里修改的权限与桌面端「云端登录与权限」中的维护者管理完全同源，立即对所有客户端生效。</p>
-        </div>
-        <div className="admin-head-actions">
-          <button type="button" disabled={busy || loading} onClick={() => void run(async () => { await refresh(); setMessage('列表已刷新。'); })}><RefreshCw size={16}/>刷新</button>
-          <button className="icon-button" type="button" aria-label="关闭权限管理" disabled={busy} onClick={onClose}><X size={18}/></button>
         </div>
       </header>
 

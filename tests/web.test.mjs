@@ -57,3 +57,20 @@ test('the web stylesheet keeps a single-column mobile layout with safe areas and
   assert.match(css, /font-size: 16px/);
   assert.match(css, /@media \(max-width: 340px\)/);
 });
+
+test('permission and account sheets exit from the left and the desktop admin list is stacked', () => {
+  const account = read('web/src/AccountPanel.tsx');
+  const admin = read('web/src/AdminPanel.tsx');
+  const css = read('web/src/styles.css');
+  assert.match(account, /sheet-exit/);
+  assert.match(account, /退出账号与权限/);
+  assert.match(admin, /sheet-exit/);
+  assert.match(admin, /退出权限管理/);
+  assert.doesNotMatch(account, /关闭账号面板/);
+  assert.doesNotMatch(admin, /关闭权限管理/);
+  assert.doesNotMatch(css, /grid-template-columns: 1\.05fr 1fr/);
+  assert.match(css, /\.admin-columns \{[\s\S]*?flex-direction: column/);
+  assert.match(css, /@keyframes dialog-in/);
+  assert.match(css, /@keyframes detail-in/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+});

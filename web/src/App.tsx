@@ -348,7 +348,7 @@ export default function App() {
             <span className="detail-id">{question.external_id || '云端正式题目'}</span>
             <span className="detail-spacer"/>
           </div>
-          <article className="question">
+          <article className="question" key={question.question_id}>
             <header className="question-head">
               <p className="question-kicker">{questionBank?.name}{question.chapter ? ` / ${question.chapter}` : ''}</p>
               <h1><Highlight text={question.stem} terms={terms}/></h1>

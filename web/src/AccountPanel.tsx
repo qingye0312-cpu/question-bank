@@ -1,5 +1,5 @@
 import {useState, type FormEvent} from 'react';
-import {ArrowRight, LogOut, ShieldCheck, UserRound, X} from 'lucide-react';
+import {ArrowLeft, ArrowRight, LogOut, ShieldCheck, UserRound} from 'lucide-react';
 import type {CloudManifest} from '../../desktop/shared/sync';
 import {ApiError, request} from './api';
 import {authed, canManageMaintainers, hasPermission, logout, refreshAccess, type Access} from './session';
@@ -79,11 +79,13 @@ export function AccountPanel({access, catalog, onClose, onLogin, onAdmin, onChan
   }}>
     <aside className="account-sheet" role="dialog" aria-modal="true" aria-label="账号与权限">
       <header className="account-head">
-        <div>
+        <div className="sheet-toolbar">
+          <button className="sheet-exit" type="button" aria-label="退出账号与权限" onClick={onClose} disabled={busy}><ArrowLeft size={17}/>退出</button>
+        </div>
+        <div className="account-heading">
           <p className="eyebrow">账号与权限</p>
           <h2>{access ? (access.real_name || access.nickname || '题库账号') : '尚未登录'}</h2>
         </div>
-        <button className="icon-button" type="button" aria-label="关闭账号面板" onClick={onClose} disabled={busy}><X size={18}/></button>
       </header>
 
       {!access ? <div className="account-body">
