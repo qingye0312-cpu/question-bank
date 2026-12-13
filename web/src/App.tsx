@@ -72,6 +72,7 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLElement>(null);
 
   const manifest = catalog.find(item => item.bank_id === bankId);
 
@@ -200,6 +201,10 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
+  useEffect(() => {
+    if (selected !== null) detail.current?.scrollTo({top: 0});
+  }, [selected]);
+
   const terms = useMemo(() => {
     try {
       return queryTerms(query);
@@ -266,7 +271,7 @@ export default function App() {
 
       <div className="search-field">
         <Search size={19}/>
-        <input ref={searchInput} value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索题干、选项、标签或编号…" aria-label="搜索题目" onKeyDown={event => {
+        <input ref={searchInput} value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索题干、选项、标签或编号…" aria-label="搜索题目" enterKeyHint="search" autoComplete="off" spellCheck={false} onKeyDown={event => {
           if (event.key === 'Enter' && results.length) setSelected(results[0]);
         }}/>
         {query ? <button type="button" className="clear-search" aria-label="清空搜索" onClick={() => { setQuery(''); searchInput.current?.focus(); }}><X size={16}/></button> : <kbd>/</kbd>}
@@ -335,7 +340,7 @@ export default function App() {
         </div>}
       </aside>
 
-      <main className="detail-pane" aria-label="题目详情">
+      <main ref={detail} className="detail-pane" aria-label="题目详情">
         {question ? <>
           <div className="detail-top">
             <button type="button" className="back-button" aria-label="返回结果列表" onClick={() => setSelected(null)}><ArrowLeft size={18}/>结果</button>

@@ -47,3 +47,13 @@ test('the web detail has no copy action and intake reuses desktop validation', (
   assert.match(upload, /qbank-upload-1/);
   assert.match(upload, /validateStandardQuestion/);
 });
+
+test('the web stylesheet keeps a single-column mobile layout with safe areas and 16px controls', () => {
+  const css = read('web/src/styles.css');
+  assert.match(css, /@media \(max-width: 900px\)/);
+  assert.match(css, /\.has-detail \.detail-pane/);
+  assert.match(css, /safe-area-inset-top/);
+  assert.match(css, /safe-area-inset-bottom/);
+  assert.match(css, /font-size: 16px/);
+  assert.match(css, /@media \(max-width: 340px\)/);
+});
