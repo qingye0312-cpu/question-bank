@@ -1,0 +1,64 @@
+# 题库网页版
+
+`web/` 是部署在 OrangePi 上的浏览器客户端，入口为 `https://qbank.acharrystar.top:8013/`。
+
+它和桌面端、微信小程序共用 `cloud/qbank-auth` 的手机号账号、会话和权限；不另建账号体系。网页端只发布静态文件，不保存题库业务数据，也不持有服务端密钥。
+
+## 功能边界
+
+已提供：
+
+- 云端正式题库的目录、切换、搜索、题目详情、答案与解析；首次打开下载正式快照，之后复用本机准备缓存。
+- 手机号登录、注册、密码重置；登录续期凭证只保存在本机，退出登录后失效。
+- 查看自己的题库上传权限、Word 导出权限和待审批申请，并申请更多权限。
+- 具备 `maintainer:manage` 的账号可以直接审批维护者申请、分配题库上传和 Word 导出权限、撤销账号、发放一次性密码重置码。
+
+尚未提供（继续使用桌面端或小程序）：
+
+- 本地录题、草稿、待上传队列和上传合并。
+- Word、Excel、JSONL 和离线包导出。
+- OCR、修订历史查看与版本回退。
+
+网页登录使用独立的 `web` 会话槽。同一账号在网页重新登录只会让旧网页会话失效，不会挤掉桌面端或小程序会话。
+
+## 本地开发
+
+```sh
+pnpm dev:web
+pnpm check:web
+pnpm build:web
+```
+
+`dev:web` 在 `127.0.0.1:4173` 启动 Vite，并把 `/v1` 代理到生产服务用于读题库。需要验证登录和管理流程时，可把 `VITE_QBANK_API_ORIGIN` 指向本地 qbank-auth（该服务必须把 `http://127.0.0.1:4174` 加入 `QBANK_ALLOWED_ORIGINS`）：
+
+```sh
+VITE_QBANK_API_ORIGIN=http://127.0.0.1:8099 \
+  pnpm exec vite --config web/vite.config.ts --port 4174
+```
+
+## 发布
+
+```sh
+pnpm deploy:web
+```
+
+脚本会先构建，再用 `rsync` 把 `web/dist/` 同步到 `orangepi:/home/orangepi/qbank/web/`。Caddy 的站点配置把根路径指向该目录；API 仍然走同一主机的 `/v1/*` 和 `/health`，所以不需要改客户端地址、DNS 或证书。
+
+发布后至少检查：
+
+```sh
+curl -sk https://qbank.acharrystar.top:8013/ | head
+curl -sk https://qbank.acharrystar.top:8013/v1/catalog | head -c 200
+curl -sk -X OPTIONS https://qbank.acharrystar.top:8013/v1/auth/password-login \
+  -H 'Origin: https://qbank.acharrystar.top:8013' \
+  -H 'Access-Control-Request-Method: POST' -o /dev/null -w '%{http_code}\n'
+```
+
+## 源文件关系
+
+- `src/`：页面、登录与权限管理、网页云同步、样式。
+- `desktop/shared/`：题目校验、压缩快照和答案展示，与桌面端共用 canonical source。
+- `miniprogram/miniprogram/core/search.ts`：纯搜索索引与摘录逻辑，与小程序共用。
+- `cloud/qbank-auth/`：会话、权限和管理接口。
+
+不要在本目录复制题库数据、会话密钥或证书。

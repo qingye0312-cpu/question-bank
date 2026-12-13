@@ -16,6 +16,7 @@
         │            ├── /v1/*、/health          → qbank-auth 127.0.0.1:8080
         │            ├── /homework-timer/api/*   → qbank-homework-timer 127.0.0.1:8093
         │            ├── /dormitory*             → qbank-dormitory 127.0.0.1:8081
+        │            ├── / 与其余静态请求         → ~/qbank/web（网页版）
         │            └── 静态下载页 / 更新源      → ~/qbank/desktop-updates
         └── SSH  → 127.0.0.1:22（仅 orangepi 用户）
 ```
@@ -31,7 +32,7 @@
 ```text
 /home/orangepi/qbank/
 ├── app/
-│   ├── qbank-auth/                  # 0.2.50，含 dormitory 处理器
+│   ├── qbank-auth/                  # 0.2.51，含网页会话槽
 │   ├── qbank-homework-timer/        # 作业计时 API
 │   ├── qbank-homework-timer-web/    # 作业计时静态页
 │   └── dormitory-rotation/          # 宿舍轮班
@@ -54,6 +55,7 @@
 │   ├── qbank-auth/                  # 正式题库状态、上传、流水线
 │   ├── qbank-homework-timer/csv/
 │   └── dormitory-rotation/dormitory-state.json
+├── web/                             # 网页端静态文件（Caddy 根路径）
 ├── desktop-updates/                 # latest.json、releases、staging
 ├── logs/
 ├── run/
@@ -208,9 +210,51 @@ OrangePi 用户级 `qbank-backup.timer` 每天 03:30（随机延迟 15 分钟）
 
 这是同机备份，能防误删和局部损坏，但不能替代异地备份。确认 PVE 可以下线前，建议把最近一份备份复制到 Mac 或另一台主机。
 
+### 6.6 网页端（2026-12-14）
+
+网页端源码在仓库 `web/`，由 Vite 构建为静态文件，发布到 `~/qbank/web`。Caddy 的根路径与其余静态请求从该目录读取，`/v1/*`、`/health`、下载页、作业计时、宿舍轮班和桌面更新源仍按原有路由处理。
+
+- 公网地址：`https://qbank.acharrystar.top:8013/`
+- 网页登录使用独立的 `web` 会话槽；同一账号重新登录只让旧网页会话失效，不影响桌面端和小程序。
+- 账号、注册、密码重置、权限申请和 `maintainer:manage` 管理接口与桌面端完全同源，数据都在 `~/qbank/data/qbank-auth`。
+- `qbank-auth` 已升级到 `0.2.51`，`QBANK_ALLOWED_ORIGINS` 为 `["https://qbank.acharrystar.top:8013"]`。
+- Caddy 为网页端设置 CSP、`nosniff`、Referrer-Policy；`/assets/*` 使用一年 immutable 缓存，`index.html` 使用 no-cache。
+
+发布网页端：
+
+```sh
+# 在 Mac 仓库根目录执行；需要 ~/.ssh/config 中已有的 orangepi 别名
+pnpm deploy:web
+```
+
+验证：
+
+```sh
+curl -sk https://qbank.acharrystar.top:8013/ | head -c 300
+curl -sk -o /dev/null -w '%{http_code} %{content_type}\n' \
+  https://qbank.acharrystar.top:8013/v1/catalog
+curl -sk -X OPTIONS https://qbank.acharrystar.top:8013/v1/auth/password-login \
+  -H 'Origin: https://qbank.acharrystar.top:8013' \
+  -H 'Access-Control-Request-Method: POST' \
+  -o /dev/null -w '%{http_code}\n'
+curl -sk https://qbank.acharrystar.top:8013/v1/desktop/latest.json | head -c 120
+```
+
+预期根路径返回 HTML，`/v1/catalog` 返回 JSON，带正确 Origin 的预检返回 `204`，桌面更新清单仍可读取。
+
+回滚：
+
+```sh
+# 恢复网页端上线前的 Caddy 配置（文件在 ~/qbank/backups/config/）
+ssh orangepi 'cp ~/qbank/backups/config/Caddyfile.<时间戳> ~/qbank/config/Caddyfile \
+  && systemctl --user restart qbank-caddy'
+```
+
+若只是网页端文件有问题，可保留新 Caddy 配置，重新执行 `pnpm deploy:web`，或删除 `~/qbank/web` 让根路径返回 404；旧版桌面端、小程序和 API 不受影响。`qbank-auth` 升级前的目录保留为 `~/qbank/app/qbank-auth.pre-0.2.51-<时间戳>`。
+
 ## 7. 迁移后的验收清单
 
-- [x] `https://qbank.acharrystar.top:8013/health` 返回 `qbank-auth 0.2.50` JSON
+- [x] `https://qbank.acharrystar.top:8013/health` 返回 `qbank-auth 0.2.51` JSON
 - [x] `/v1/catalog` 返回 v34/1229 与 v16/1141 两个题库
 - [x] `POST /v1/uploads` 返回 JSON `401 LOGIN_REQUIRED`，不再是无效 JSON
 - [x] `/download`、`/homework-timer/`、`/dormitory` 均 200
@@ -220,3 +264,5 @@ OrangePi 用户级 `qbank-backup.timer` 每天 03:30（随机延迟 15 分钟）
 - [x] 非 root 用户完整跑通 Release 0.2.29 的拉取、校验、安装、HTTPS 验证
 - [x] 证书自动续期（见 6.1）
 - [x] 每日同机数据备份（见 6.5）
+- [x] 网页端 `https://qbank.acharrystar.top:8013/` 返回 HTML，`/v1/*` 同源 API 正常（见 6.6）
+- [x] 网页登录 `client: "web"` 使用独立会话槽，Origin 预检返回 `204`

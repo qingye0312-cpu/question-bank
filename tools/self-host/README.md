@@ -4,6 +4,8 @@
 
 生产域名固定为 `qbank.acharrystar.top:8013`。客户端、桌面更新清单、下载页和 Caddy 检查均以该域名为默认值；部署脚本支持用 `QBANK_PUBLIC_DOMAIN` 或 `QBANK_DOMAIN` 临时覆盖。
 
+网页端静态文件由仓库根目录的 `pnpm deploy:web` 发布到 OrangePi 的 `~/qbank/web`，由 Caddy 根路径直接提供；服务端 API 仍在同一主机的 `/v1/*` 和 `/health`。网页端不进入 `qbank-auth` 部署包。
+
 > **2026-12-12 现状**：生产运行时已迁移到 OrangePi 5 Plus，目录为 `/home/orangepi/qbank`，由用户级 systemd 管理。公网 `8013` 经阿里云 frps 到 OrangePi 的 `frpc -> sslh(8444) -> Caddy(8443)`/`sshd(22)`。本文下方的 Alpine/PVE 步骤只保留为回滚参考；迁移细节、验收证据和剩余手工步骤见 [`docs/OrangePi迁移部署.md`](../../docs/OrangePi迁移部署.md)。
 
 ## 本地验证

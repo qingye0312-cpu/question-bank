@@ -9,7 +9,11 @@
   },
   "scripts": {
     "dev": "node scripts/sync-client-assets.mjs && node scripts/prepare-ocr.mjs && vite --host 127.0.0.1",
+    "dev:web": "vite --config web/vite.config.ts",
     "build": "node scripts/sync-client-assets.mjs && node scripts/prepare-ocr.mjs && tsc --noEmit && vite build",
+    "build:web": "vite build --config web/vite.config.ts",
+    "check:web": "tsc --noEmit -p web/tsconfig.json",
+    "deploy:web": "node scripts/deploy-web.mjs",
     "tauri": "node scripts/tauri.mjs",
     "release:mac": "sh mac/scripts/env.sh node tools/macos/release.mjs",
     "build:windows:portable": "powershell -NoProfile -ExecutionPolicy Bypass -File windows/scripts/build-portable.ps1",
@@ -25,7 +29,8 @@
     "build:self-host": "node scripts/build-self-host.mjs",
     "release:self-host": "node scripts/release-self-host.mjs",
     "test:release-puller": "node --test tests/release-puller.test.mjs",
-    "test:self-host": "pnpm build:self-host && node --test tests/self-host.test.mjs tests/self-host-quality-repair.test.mjs tests/cloud-auth.test.mjs tests/cloud-workflow.test.mjs tests/password-maintainer.test.mjs",
+    "test:self-host": "pnpm build:self-host && node --test tests/self-host.test.mjs tests/self-host-quality-repair.test.mjs tests/cloud-auth.test.mjs tests/cloud-workflow.test.mjs tests/password-maintainer.test.mjs tests/web.test.mjs",
+    "test:web": "node --test tests/web.test.mjs",
     "self-host:deploy": "pnpm release:self-host && sh tools/self-host/deploy-alpine.sh"
   },
   "dependencies": {

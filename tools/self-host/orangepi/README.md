@@ -15,6 +15,8 @@
 
 Caddy 只监听 `127.0.0.1:8443`，sslh 监听 `127.0.0.1:8444`，frpc 把公网 `8013` 转到 sslh。不要把 `8443/8444` 暴露到公网。
 
+网页端静态文件放在 `~/qbank/web`，由 Caddy 根路径直接提供；`/v1/*`、`/health` 仍反向代理到 qbank-auth。网页端源码在仓库 `web/`，发布命令为 `pnpm deploy:web`（使用已配置的 `orangepi` SSH 别名）。
+
 ## systemd 用户单元
 
 ```ini
@@ -208,6 +210,8 @@ WantedBy=timers.target
 
 ```sh
 curl -s http://127.0.0.1:8080/health
+curl -sk --resolve qbank.acharrystar.top:8443:127.0.0.1 \
+  https://qbank.acharrystar.top:8443/ | head -c 200
 curl -sk --resolve qbank.acharrystar.top:8443:127.0.0.1 \
   https://qbank.acharrystar.top:8443/health
 curl -sk https://qbank.acharrystar.top:8013/health

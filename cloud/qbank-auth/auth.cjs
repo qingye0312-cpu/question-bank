@@ -35,7 +35,7 @@ function verify(token, config, now, registry) {
     const accountId=payload.sub.slice(2),account=(registry?.password_accounts||[]).find(a=>a.id===accountId);
     if(!account||account.status==='revoked'||account.status==='password_reset_required')fail(403,'MAINTAINER_REVOKED','维护者账号已撤销或需要重置，请重新登录');
     if(payload.password_version!==sha256(account.password_hash))fail(401,'SESSION_INVALID','登录已失效，请重新登录');
-    // Password sessions are tied to a concrete desktop or Mini Program slot.
+    // Password sessions are tied to a concrete desktop, Mini Program or web slot.
     // Tokens issued before slot tracking was introduced have no session id and
     // must be re-established so an old client cannot bypass eviction.
     if(!payload.session_id||!Array.isArray(account.sessions)||!account.sessions.some(session=>session?.id===payload.session_id))

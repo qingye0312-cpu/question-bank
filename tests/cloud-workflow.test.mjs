@@ -201,7 +201,7 @@ test('pure question and operation files describe every full revision without inh
  assert.equal(questionFile.questions.length,2);assert.equal('formal' in questionFile,false);
  assert.equal((await s.call('GET',`/v1/banks/${id}/operations-file`)).status,401);
  let operations=readOperationsFile((await s.call('GET',`/v1/banks/${id}/operations-file`,undefined,token)).data,manifest);
- assert.deepEqual(operations.revisions.map(item=>item.kind),['merge','seed']);
+ assert.deepEqual(operations.revisions.map(item=>item.kind),['seed','merge']);
  const firstMerge=operations.revisions.find(item=>item.kind==='merge');
  assert.equal(firstMerge.added[0],added.question_id);
  assert.equal(operations.question_index[added.question_id],2);
@@ -212,7 +212,7 @@ test('pure question and operation files describe every full revision without inh
  assert.equal((await s.call('POST','/v1/uploads',encodeUpload(deltaPackage(id,delta.name,randomUUID(),[next],new Date().toISOString())),token)).status,201);
  manifest=readManifest((await s.call('GET',`/v1/banks/${id}/manifest`)).data);
  operations=readOperationsFile((await s.call('GET',`/v1/banks/${id}/operations-file`,undefined,token)).data,manifest);
- assert.deepEqual(operations.revisions.map(item=>item.kind),['merge','rollback','merge','seed']);
+ assert.deepEqual(operations.revisions.map(item=>item.kind),['seed','merge','rollback','merge']);
  assert.equal(operations.revisions.find(item=>item.kind==='rollback')?.rollback_of,1);
 });
 

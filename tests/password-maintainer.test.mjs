@@ -97,6 +97,24 @@ test('phone accounts keep one desktop and one Mini Program session, evicting onl
  assert.equal((await s.call('GET','/v1/me',undefined,miniTwo.data.access_token)).status,200);
 });
 
+test('web sessions use an independent slot and cannot evict desktop or Mini Program sessions',async()=>{
+ const s=setup(),created=await s.register(),admin=await s.admin();
+ assert.equal((await s.call('POST',`/v1/maintainer-applications/${created.data.application.id}/decision`,{decision:'approve'},admin)).status,200);
+ assert.equal((await s.login('13812345678',password,'tablet')).data.error.code,'CLIENT_INVALID');
+ const desktop=await s.login('13812345678',password,'desktop');
+ const mini=await s.login('13812345678',password,'miniprogram');
+ const webOne=await s.login('13812345678',password,'web');
+ assert.equal(webOne.status,200);assert.equal(webOne.data.status,'approved');
+ assert.equal((await s.call('GET','/v1/me',undefined,webOne.data.access_token)).data.auth_type,'password');
+ const webTwo=await s.login('13812345678',password,'web');
+ assert.equal(webTwo.status,200);
+ assert.equal((await s.call('GET','/v1/me',undefined,webOne.data.access_token)).status,401);
+ assert.equal((await s.call('POST','/v1/auth/refresh',{refresh_token:webOne.data.refresh_token})).status,401);
+ assert.equal((await s.call('GET','/v1/me',undefined,desktop.data.access_token)).status,200);
+ assert.equal((await s.call('GET','/v1/me',undefined,mini.data.access_token)).status,200);
+ assert.equal((await s.call('GET','/v1/me',undefined,webTwo.data.access_token)).status,200);
+});
+
 test('password tokens issued before device-slot tracking are rejected',async()=>{
  const s=setup(),created=await s.register(),admin=await s.admin();
  assert.equal((await s.call('POST',`/v1/maintainer-applications/${created.data.application.id}/decision`,{decision:'approve'},admin)).status,200);

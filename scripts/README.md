@@ -9,5 +9,6 @@
 | `prepare-ocr.mjs` | 准备 OCR 运行资源 |
 | `tauri.mjs` | 为主机/目标平台选择 macOS 或 Windows Tauri 配置 |
 | `build-self-host.mjs`、`release-self-host.mjs` | 服务端打包和版本发布 |
+| `deploy-web.mjs` | 构建网页端并同步到 OrangePi 的 `~/qbank/web` |
 
 脚本应保持幂等：同一输入重复执行得到相同生成文件，不读取凭据和本机数据库作为隐式源。

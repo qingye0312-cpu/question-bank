@@ -1,0 +1,415 @@
+import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {
+  AlertCircle, ArrowLeft, BookOpen, Check, ChevronDown, Copy, Layers, Loader2,
+  RefreshCw, Search, ShieldCheck, UserRound, X,
+} from 'lucide-react';
+import type {CloudManifest} from '../../desktop/shared/sync';
+import {answerPresentation} from '../../desktop/shared/answer-presentation';
+import {displayTime, recordedTime} from '../../desktop/shared/intake';
+import {matchRanges} from '../../desktop/src/search-presentation';
+import {
+  answerText, queryTerms, snippet, typeNames, type Question, type Segment,
+} from '../../miniprogram/miniprogram/core/search';
+import {fetchCatalog, loadBank, type LoadedBank, type LoadStage} from './bank';
+import {AuthDialog} from './AuthDialog';
+import {AccountPanel} from './AccountPanel';
+import {AdminPanel} from './AdminPanel';
+import {canManageMaintainers, currentAccess, restoreSession, subscribeAccess, type Access} from './session';
+
+const SAVED_BANK = 'qbank-web-bank-v1';
+const savedQuery = new URLSearchParams(window.location.search).get('q') || '';
+const savedBank = new URLSearchParams(window.location.search).get('bank') || '';
+
+const stageLabels: Record<LoadStage, string> = {
+  cache: '正在读取本地缓存',
+  download: '正在下载云端题库',
+  index: '正在建立搜索索引',
+};
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function answerOf(question: Question): string {
+  return answerText(question);
+}
+
+function Highlight({text, terms}: {text: string; terms: string[]}) {
+  if (!terms.length) return <>{text}</>;
+  const ranges = matchRanges(text, terms);
+  if (!ranges.length) return <>{text}</>;
+  const nodes: ReactNode[] = [];
+  let position = 0;
+  ranges.forEach((range, index) => {
+    if (range.start > position) nodes.push(text.slice(position, range.start));
+    nodes.push(<mark key={index} className={`hit hit-${range.termIndex % 6}`}>{text.slice(range.start, range.end)}</mark>);
+    position = range.end;
+  });
+  if (position < text.length) nodes.push(text.slice(position));
+  return <>{nodes}</>;
+}
+
+export default function App() {
+  const [catalog, setCatalog] = useState<CloudManifest[]>([]);
+  const [catalogError, setCatalogError] = useState('');
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [bankId, setBankId] = useState('');
+  const [loaded, setLoaded] = useState<LoadedBank>();
+  const [loadStage, setLoadStage] = useState<LoadStage>('cache');
+  const [bankError, setBankError] = useState('');
+  const [query, setQuery] = useState(savedQuery);
+  const [results, setResults] = useState<number[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [selected, setSelected] = useState<number | null>(null);
+  const [visible, setVisible] = useState(72);
+  const [elapsed, setElapsed] = useState(0);
+  const [access, setAccess] = useState<Access | undefined>();
+  const [dialog, setDialog] = useState<'auth' | 'account' | 'admin' | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [showAnswer, setShowAnswer] = useState(true);
+  const [notice, setNotice] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+
+  const manifest = catalog.find(item => item.bank_id === bankId);
+
+  useEffect(() => {
+    const unsubscribe = subscribeAccess(() => setAccess(currentAccess()));
+    void restoreSession();
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setCatalogError('');
+    fetchCatalog().then(items => {
+      if (cancelled) return;
+      setCatalog(items);
+      const remembered = localStorage.getItem(SAVED_BANK) || '';
+      const requested = items.some(item => item.bank_id === savedBank) ? savedBank
+        : items.some(item => item.bank_id === remembered) ? remembered : items[0]?.bank_id || '';
+      setBankId(current => current || requested);
+    }).catch(error => {
+      if (!cancelled) setCatalogError(errorText(error));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadNonce]);
+
+  useEffect(() => {
+    if (!manifest) {
+      setLoaded(undefined);
+      return;
+    }
+    let cancelled = false;
+    setLoaded(undefined);
+    setBankError('');
+    setSearchError('');
+    setLoadStage('cache');
+    loadBank(manifest, stage => {
+      if (!cancelled) setLoadStage(stage);
+    }).then(result => {
+      if (!cancelled) setLoaded(result);
+    }).catch(error => {
+      if (!cancelled) setBankError(errorText(error));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [manifest, reloadNonce]);
+
+  useEffect(() => {
+    if (bankId) {
+      try {
+        localStorage.setItem(SAVED_BANK, bankId);
+      } catch {
+        // A blocked storage area only forgets the selected bank.
+      }
+      const url = new URL(window.location.href);
+      url.searchParams.set('bank', bankId);
+      if (query) url.searchParams.set('q', query);
+      else url.searchParams.delete('q');
+      window.history.replaceState(null, '', url);
+    }
+  }, [bankId, query]);
+
+  useEffect(() => {
+    if (!loaded) {
+      setResults([]);
+      return;
+    }
+    let cancelled = false;
+    let terms: string[] = [];
+    try {
+      terms = queryTerms(query);
+      setSearchError('');
+    } catch (error) {
+      setSearchError(errorText(error));
+      setResults([]);
+      setSelected(null);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    const started = performance.now();
+    const timer = window.setTimeout(() => {
+      loaded.bank.search(query).then(ids => {
+        if (cancelled || ids === null) return;
+        setResults(ids);
+        setElapsed(performance.now() - started);
+        setVisible(72);
+        // Phones open on the result list; choosing a question is an explicit
+        // action. Wide screens can show the first answer immediately.
+        const wide = window.matchMedia('(min-width: 901px)').matches;
+        setSelected(current => current !== null && ids.includes(current) ? current : wide ? ids[0] ?? null : null);
+      }).catch(error => {
+        if (!cancelled) setSearchError(errorText(error));
+      }).finally(() => {
+        if (!cancelled) setSearching(false);
+      });
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      loaded.bank.cancel();
+    };
+  }, [loaded, query]);
+
+  useEffect(() => {
+    const handle = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
+      if ((event.key === '/' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) && !typing) {
+        event.preventDefault();
+        searchInput.current?.focus();
+      }
+      if (event.key === 'Escape' && dialog) {
+        setDialog(null);
+      }
+    };
+    window.addEventListener('keydown', handle);
+    return () => window.removeEventListener('keydown', handle);
+  }, [dialog]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 3600);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const terms = useMemo(() => {
+    try {
+      return queryTerms(query);
+    } catch {
+      return [];
+    }
+  }, [query]);
+
+  const rows = useMemo(() => {
+    if (!loaded) return [];
+    return results.slice(0, visible).map(id => {
+      const question = loaded.bank.question(id);
+      return {id, question, parts: snippet(question, terms)};
+    });
+  }, [loaded, results, visible, terms]);
+
+  const question = useMemo(() => {
+    if (loaded && selected !== null) {
+      try {
+        return loaded.bank.question(selected);
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }, [loaded, selected]);
+
+  const presentation = useMemo(() => question ? answerPresentation(question) : null, [question]);
+  const questionBank = catalog.find(item => item.bank_id === bankId);
+
+  function chooseBank(id: string) {
+    setBankId(id);
+    setSelected(null);
+    setQuery('');
+    list.current?.scrollTo({top: 0});
+  }
+
+  function copyQuestion() {
+    if (!question) return;
+    const text = `${question.stem}\n${question.options.map(option => `${option.key}. ${option.content}`).join('\n')}\n答案：${answerOf(question)}${question.explanation ? `\n解析：${question.explanation}` : ''}`;
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      setNotice('题目与答案已复制');
+      window.setTimeout(() => setCopied(false), 1600);
+    }).catch(() => setNotice('浏览器未允许访问剪贴板'));
+  }
+
+  const accountLabel = access?.real_name || access?.nickname || '';
+
+  return <div className={`workbench ${question ? 'has-detail' : ''}`}>
+    <header className="topbar">
+      <a className="brand" href="/" aria-label="题库网页版首页">
+        <span className="brand-seal">题</span>
+        <span className="brand-words"><b>题库</b><small>网页版</small></span>
+      </a>
+
+      <label className="bank-picker">
+        <Layers size={16}/>
+        <select aria-label="切换云端题库" value={bankId} onChange={event => chooseBank(event.target.value)} disabled={!catalog.length}>
+          {catalog.map(item => <option key={item.bank_id} value={item.bank_id}>{item.name}</option>)}
+          {!catalog.length && <option value="">正在读取云端目录</option>}
+        </select>
+        <ChevronDown size={15}/>
+      </label>
+
+      <div className="search-field">
+        <Search size={19}/>
+        <input ref={searchInput} value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索题干、选项、标签或编号…" aria-label="搜索题目" onKeyDown={event => {
+          if (event.key === 'Enter' && results.length) setSelected(results[0]);
+        }}/>
+        {query ? <button type="button" className="clear-search" aria-label="清空搜索" onClick={() => { setQuery(''); searchInput.current?.focus(); }}><X size={16}/></button> : <kbd>/</kbd>}
+      </div>
+
+      <div className="topbar-actions">
+        {access && canManageMaintainers(access) && <button type="button" className="topbar-icon" title="权限管理" aria-label="权限管理" onClick={() => setDialog('admin')}><ShieldCheck size={19}/></button>}
+        <button type="button" className={`account-button ${access ? '' : 'guest'}`} onClick={() => setDialog(access ? 'account' : 'auth')} aria-label={access ? '账号与权限' : '登录或注册'}>
+          {access ? <span className="account-avatar">{Array.from(accountLabel || '题')[0]}</span> : <UserRound size={18}/>}
+          <span>{access ? accountLabel : '登录'}</span>
+        </button>
+      </div>
+    </header>
+
+    <div className="workbench-body">
+      <aside className="result-pane" aria-label="搜索结果">
+        <div className="result-meta">
+          <div>
+            {questionBank ? <>
+              <span className="result-bank">{questionBank.name}</span>
+              <span className="result-version">{questionBank.release_version_label || `v${questionBank.release_version}`}</span>
+            </> : <span className="result-bank">云端题库</span>}
+          </div>
+          <span className="result-count">{searching ? '正在查找…' : `${results.length.toLocaleString()} 题`}{elapsed > 0 && !searching ? ` · ${elapsed.toFixed(0)} ms` : ''}</span>
+        </div>
+
+        {catalogError ? <div className="pane-state error-state" role="alert">
+          <AlertCircle size={26}/>
+          <h2>无法读取云端题库</h2>
+          <p>{catalogError}</p>
+          <button type="button" onClick={() => setReloadNonce(nonce => nonce + 1)}><RefreshCw size={16}/>重新连接</button>
+        </div> : bankError ? <div className="pane-state error-state" role="alert">
+          <AlertCircle size={26}/>
+          <h2>题库加载失败</h2>
+          <p>{bankError}</p>
+          <button type="button" onClick={() => setReloadNonce(nonce => nonce + 1)}><RefreshCw size={16}/>重试</button>
+        </div> : !loaded ? <div className="pane-state loading-state" role="status">
+          <Loader2 size={26} className="spin"/>
+          <h2>{stageLabels[loadStage]}</h2>
+          <p>首次打开需要下载当前正式快照；之后会复用本机缓存。</p>
+        </div> : searchError ? <div className="pane-state error-state" role="alert">
+          <AlertCircle size={26}/>
+          <h2>搜索条件无效</h2>
+          <p>{searchError}</p>
+        </div> : results.length === 0 ? <div className="pane-state empty-state">
+          <BookOpen size={30}/>
+          <h2>{query ? '没有找到匹配的题目' : '这个题库还没有正式题目'}</h2>
+          <p>{query ? '试试题干里的短词，或减少关键词；多个词用空格分隔。' : '等待维护者发布正式版本后再来。'}</p>
+        </div> : <div className="result-list" ref={list}>
+          {rows.map((row, index) => <button key={row.id} type="button" className={`result-row ${selected === row.id ? 'selected' : ''}`} aria-current={selected === row.id ? 'true' : undefined} onClick={() => { setSelected(row.id); if (window.innerWidth <= 900) list.current?.scrollTo({top: 0}); }}>
+            <span className="row-index">{String(index + 1).padStart(2, '0')}</span>
+            <span className="row-main">
+              <span className="row-top">
+                <span className={`type-chip ${row.question.type}`}>{typeNames[row.question.type] || row.question.type}</span>
+                {row.question.external_id && <span className="row-number">{row.question.external_id}</span>}
+                {row.question.status === 'needs_review' && <span className="row-review">待核对</span>}
+              </span>
+              <span className="row-snippet">{row.parts.map((part: Segment, partIndex: number) => part.color >= 0
+                ? <mark key={partIndex} className={`hit hit-${part.color % 6}`}>{part.text}</mark>
+                : <span key={partIndex}>{part.text}</span>)}</span>
+              <span className="row-answer"><span>答案</span>{answerOf(row.question)}</span>
+            </span>
+          </button>)}
+          {visible < results.length && <button type="button" className="load-more" onClick={() => setVisible(value => value + 96)}>再显示 96 题 · 共 {results.length.toLocaleString()} 题</button>}
+        </div>}
+      </aside>
+
+      <main className="detail-pane" aria-label="题目详情">
+        {question ? <>
+          <div className="detail-top">
+            <button type="button" className="back-button" aria-label="返回结果列表" onClick={() => setSelected(null)}><ArrowLeft size={18}/>结果</button>
+            <span className={`type-chip ${question.type}`}>{typeNames[question.type] || question.type}</span>
+            <span className="detail-id">{question.external_id || '云端正式题目'}</span>
+            <span className="detail-spacer"/>
+            <button type="button" className="icon-button" aria-label="复制题目与答案" title="复制题目与答案" onClick={copyQuestion}>{copied ? <Check size={17}/> : <Copy size={17}/>}</button>
+          </div>
+          <article className="question">
+            <header className="question-head">
+              <p className="question-kicker">{questionBank?.name}{question.chapter ? ` / ${question.chapter}` : ''}</p>
+              <h1><Highlight text={question.stem} terms={terms}/></h1>
+            </header>
+
+            {question.options.length > 0 && <div className="options">
+              {question.options.map(option => {
+                const correct = Array.isArray(question.answer) && question.answer.includes(option.key);
+                return <div key={option.key} className={`option ${showAnswer && correct ? 'correct' : ''}`}>
+                  <span className="option-key">{option.key}</span>
+                  <span className="option-text"><Highlight text={option.content} terms={terms}/></span>
+                  {showAnswer && correct && <Check size={17} className="option-check"/>}
+                </div>;
+              })}
+            </div>}
+
+            <section className="answer-block" aria-label="参考答案">
+              <div className="answer-head">
+                <span>参考答案</span>
+                <button type="button" onClick={() => setShowAnswer(value => !value)}>{showAnswer ? '收起' : '显示答案'}</button>
+              </div>
+              {showAnswer && <p className="answer-value">{answerOf(question)}</p>}
+            </section>
+
+            {presentation?.body && <section className="explanation">
+              <h2>解析</h2>
+              <p><Highlight text={presentation.body} terms={terms}/></p>
+            </section>}
+
+            {presentation?.sources.length ? <section className="sources">
+              <h2>来源</h2>
+              {presentation.sources.map((source, index) => <p key={index}>{/^https?:\/\//.test(source) ? <a href={source} target="_blank" rel="noreferrer noopener">{source}</a> : source}</p>)}
+            </section> : null}
+
+            <footer className="question-meta">
+              <span>录入时间 <b>{displayTime(recordedTime(question))}</b></span>
+              <span>修订 <b>{question.base_revision}</b></span>
+              {question.tags.length > 0 && <span>标签 <b>{question.tags.join(' / ')}</b></span>}
+              {typeof question.applicable_version === 'string' && question.applicable_version
+                ? <span>适用版本 <b>{question.applicable_version}</b></span> : null}
+            </footer>
+          </article>
+        </> : <div className="detail-empty">
+          <BookOpen size={44}/>
+          <h2>{loaded ? '从左侧选择一道题' : '正在准备题库'}</h2>
+          <p>{loaded ? '题干、选项、答案和解析会显示在这里。' : '首次加载会下载正式快照并建立本机搜索索引。'}</p>
+        </div>}
+      </main>
+    </div>
+
+    <footer className="statusbar">
+      <span>{access ? `已登录：${accountLabel}` : '未登录也可以搜题'}</span>
+      <span>{questionBank ? `${questionBank.question_count.toLocaleString()} 道正式题目 · ${questionBank.release_version_label || `v${questionBank.release_version}`}` : '云端正式题库'}</span>
+    </footer>
+
+    {notice && <div className="toast" role="status">{notice}</div>}
+
+    {dialog === 'auth' && <AuthDialog open catalog={catalog} onClose={() => setDialog(null)} onDone={() => {
+      setDialog('account');
+      setAccess(currentAccess());
+    }}/>}
+
+    {dialog === 'account' && <AccountPanel access={access} catalog={catalog} onClose={() => setDialog(null)} onLogin={() => setDialog('auth')} onAdmin={() => setDialog('admin')} onChanged={() => {
+      setAccess(currentAccess());
+    }}/>}
+
+    {dialog === 'admin' && <AdminPanel access={access} catalog={catalog} onClose={() => setDialog(null)} onChanged={() => setAccess(currentAccess())}/>}
+  </div>;
+}

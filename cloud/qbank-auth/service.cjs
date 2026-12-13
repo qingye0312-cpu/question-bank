@@ -103,8 +103,11 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
         const client=String(headers['x-forwarded-for']||headers['x-client-address']||'unknown').slice(0,100);
         throttle(`password-login:${client}`,10);
         const body=jsonBody(event,2048);
-        if(body?.client!==undefined&&body.client!=='desktop'&&body.client!=='miniprogram')fail(422,'CLIENT_INVALID','登录端类型无效');
-        const clientType=body?.client==='miniprogram'?'miniprogram':'desktop';
+        // Each client family keeps one session slot. The browser client is
+        // tracked separately so a web login cannot evict the desktop or Mini
+        // Program session for the same phone account.
+        if(body?.client!==undefined&&!['desktop','miniprogram','web'].includes(body.client))fail(422,'CLIENT_INVALID','登录端类型无效');
+        const clientType=body?.client==='miniprogram'?'miniprogram':body?.client==='web'?'web':'desktop';
         let phone='';try{if(typeof body?.phone==='string')phone=access.normalizePhone(body.phone);}catch{}
         const phoneHash=phone?access.phoneHash(phone):sha256(String(body?.phone||'invalid'));
         throttle(`password-user:${phoneHash}`,10);

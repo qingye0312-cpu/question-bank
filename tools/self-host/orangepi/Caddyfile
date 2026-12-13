@@ -39,7 +39,29 @@
 	handle /dormitory* {
 		reverse_proxy 127.0.0.1:8081
 	}
-	reverse_proxy 127.0.0.1:8080
+	# The browser client is served from the public root. The API keeps its
+	# existing /v1 and /health routes on the same origin.
+	handle /v1/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle /health {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		root * /home/orangepi/qbank/web
+		try_files {path} /index.html
+		header {
+			X-Content-Type-Options "nosniff"
+			X-Robots-Tag "noindex, nofollow"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			Content-Security-Policy "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'"
+		}
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@document path / /index.html
+		header @document Cache-Control "no-cache"
+		file_server
+	}
 }
 
 https://qbank.acharrystar.top:8443 {
