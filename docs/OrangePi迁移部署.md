@@ -218,6 +218,7 @@ OrangePi 用户级 `qbank-backup.timer` 每天 03:30（随机延迟 15 分钟）
 - 网页登录使用独立的 `web` 会话槽；同一账号重新登录只让旧网页会话失效，不影响桌面端和小程序。
 - 登录后可以逐题粘贴大模型单题 JSON，复用桌面端 `parseModelReply` 校验并加入本机批次；按题库保存，最后整批一次性提交。
 - 上传期间使用独占页面和同一浏览器的 Web Lock；`qbank-auth` 按题库串行合并，同一批次的并发提交只合并一次。
+- 有导出权限的账号可从顶部「导出」按全部/录入时间/修订范围下载 Word、Excel、JSONL 或离线题库包。
 - 账号、注册、密码重置、权限申请和 `maintainer:manage` 管理接口与桌面端完全同源，数据都在 `~/qbank/data/qbank-auth`。
 - `qbank-auth` 已升级到 `0.2.52`，`QBANK_ALLOWED_ORIGINS` 为 `["https://qbank.acharrystar.top:8013"]`；单进程内按题库串行合并，同一批次并发提交只合并一次。
 - Caddy 为网页端设置 CSP、`nosniff`、Referrer-Policy；`/assets/*` 使用一年 immutable 缓存，`index.html` 使用 no-cache。

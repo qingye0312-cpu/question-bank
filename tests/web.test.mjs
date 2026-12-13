@@ -55,7 +55,7 @@ test('the web stylesheet keeps a single-column mobile layout with safe areas and
   assert.match(css, /safe-area-inset-top/);
   assert.match(css, /safe-area-inset-bottom/);
   assert.match(css, /font-size: 16px/);
-  assert.match(css, /@media \(max-width: 340px\)/);
+  assert.match(css, /@media \(max-width: 380px\)/);
 });
 
 test('permission and account sheets exit from the left and the desktop admin list is stacked', () => {
@@ -107,4 +107,21 @@ test('every dialog, drawer and detail pane has a delayed exit animation', () => 
   assert.match(css, /\.overlay\.is-closing/);
   assert.match(css, /\.upload-page\.is-closing/);
   assert.match(css, /\.has-detail \.detail-pane\.is-closing/);
+});
+
+test('the export button is permission-gated and opens the full browser export flow', () => {
+  const app = read('web/src/App.tsx');
+  const dialog = read('web/src/ExportDialog.tsx');
+  const css = read('web/src/styles.css');
+  assert.match(app, /hasWordExportPermission/);
+  assert.match(app, /canExport && <button type="button" className="topbar-export"/);
+  assert.match(app, /<ExportDialog/);
+  assert.match(dialog, /按录入时间/);
+  assert.match(dialog, /按修订版本/);
+  assert.match(dialog, /buildPackage/);
+  assert.match(dialog, /buildDocx/);
+  assert.match(dialog, /buildXlsx/);
+  assert.match(dialog, /buildJsonl/);
+  assert.match(css, /\.topbar-export/);
+  assert.match(css, /\.export-sheet/);
 });

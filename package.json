@@ -29,8 +29,8 @@
     "build:self-host": "node scripts/build-self-host.mjs",
     "release:self-host": "node scripts/release-self-host.mjs",
     "test:release-puller": "node --test tests/release-puller.test.mjs",
-    "test:self-host": "pnpm build:self-host && node --test tests/self-host.test.mjs tests/self-host-quality-repair.test.mjs tests/cloud-auth.test.mjs tests/cloud-workflow.test.mjs tests/password-maintainer.test.mjs tests/web.test.mjs tests/web-intake.test.mjs",
-    "test:web": "node --test tests/web.test.mjs tests/web-intake.test.mjs",
+    "test:self-host": "pnpm build:self-host && node --test tests/self-host.test.mjs tests/self-host-quality-repair.test.mjs tests/cloud-auth.test.mjs tests/cloud-workflow.test.mjs tests/password-maintainer.test.mjs tests/web.test.mjs tests/web-intake.test.mjs tests/web-export.test.mjs",
+    "test:web": "node --test tests/web.test.mjs tests/web-intake.test.mjs tests/web-export.test.mjs",
     "self-host:deploy": "pnpm release:self-host && sh tools/self-host/deploy-alpine.sh"
   },
   "dependencies": {
