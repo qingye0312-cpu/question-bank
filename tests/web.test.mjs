@@ -93,3 +93,18 @@ test('web upload uses an exclusive progress page and a cross-tab lock', () => {
   assert.match(service, /serialUpload/);
   assert.match(service, /uploadQueues/);
 });
+
+test('every dialog, drawer and detail pane has a delayed exit animation', () => {
+  const app = read('web/src/App.tsx');
+  const css = read('web/src/styles.css');
+  assert.match(app, /closeDialog/);
+  assert.match(app, /dialogClosing/);
+  assert.match(app, /detailClosing/);
+  assert.match(css, /@keyframes overlay-out/);
+  assert.match(css, /@keyframes dialog-out/);
+  assert.match(css, /@keyframes drawer-out/);
+  assert.match(css, /@keyframes detail-out/);
+  assert.match(css, /\.overlay\.is-closing/);
+  assert.match(css, /\.upload-page\.is-closing/);
+  assert.match(css, /\.has-detail \.detail-pane\.is-closing/);
+});

@@ -18,8 +18,11 @@ import {IntakeDialog} from './IntakeDialog';
 import {canManageMaintainers, currentAccess, restoreSession, subscribeAccess, type Access} from './session';
 
 const SAVED_BANK = 'qbank-web-bank-v1';
+const DIALOG_EXIT_MS = 180;
+const exitDelay = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : DIALOG_EXIT_MS;
 const savedQuery = new URLSearchParams(window.location.search).get('q') || '';
 const savedBank = new URLSearchParams(window.location.search).get('bank') || '';
+type Dialog = 'auth' | 'account' | 'admin' | 'intake';
 
 const stageLabels: Record<LoadStage, string> = {
   cache: '正在读取本地缓存',
@@ -63,10 +66,12 @@ export default function App() {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [selected, setSelected] = useState<number | null>(null);
+  const [detailClosing, setDetailClosing] = useState(false);
   const [visible, setVisible] = useState(72);
   const [elapsed, setElapsed] = useState(0);
   const [access, setAccess] = useState<Access | undefined>();
-  const [dialog, setDialog] = useState<'auth' | 'account' | 'admin' | 'intake' | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialogClosing, setDialogClosing] = useState(false);
   const [uploadExclusive, setUploadExclusive] = useState(false);
   const [afterLogin, setAfterLogin] = useState<'intake' | null>(null);
   const [showAnswer, setShowAnswer] = useState(true);
@@ -74,13 +79,45 @@ export default function App() {
   const searchInput = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLElement>(null);
+  const dialogTimer = useRef<number | undefined>(undefined);
+  const detailTimer = useRef<number | undefined>(undefined);
 
   const manifest = catalog.find(item => item.bank_id === bankId);
+
+  function closeDialog(next: Dialog | null = null) {
+    if (!dialog || dialogClosing) return;
+    setDialogClosing(true);
+    window.clearTimeout(dialogTimer.current);
+    dialogTimer.current = window.setTimeout(() => {
+      setDialog(next);
+      setDialogClosing(false);
+      setUploadExclusive(false);
+    }, exitDelay());
+  }
+
+  function closeDetail() {
+    if (selected === null || detailClosing) return;
+    if (window.matchMedia('(min-width: 901px)').matches) {
+      setSelected(null);
+      return;
+    }
+    setDetailClosing(true);
+    window.clearTimeout(detailTimer.current);
+    detailTimer.current = window.setTimeout(() => {
+      setSelected(null);
+      setDetailClosing(false);
+    }, exitDelay());
+  }
 
   useEffect(() => {
     const unsubscribe = subscribeAccess(() => setAccess(currentAccess()));
     void restoreSession();
     return unsubscribe;
+  }, []);
+
+  useEffect(() => () => {
+    window.clearTimeout(dialogTimer.current);
+    window.clearTimeout(detailTimer.current);
   }, []);
 
   useEffect(() => {
@@ -188,6 +225,7 @@ export default function App() {
         }
         return;
       }
+      if (dialogClosing) return;
       const target = event.target as HTMLElement | null;
       const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
       if ((event.key === '/' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) && !typing) {
@@ -195,12 +233,13 @@ export default function App() {
         searchInput.current?.focus();
       }
       if (event.key === 'Escape' && dialog) {
-        setDialog(null);
+        event.preventDefault();
+        closeDialog();
       }
     };
     window.addEventListener('keydown', handle);
     return () => window.removeEventListener('keydown', handle);
-  }, [dialog, uploadExclusive]);
+  }, [dialog, uploadExclusive, dialogClosing]);
 
   useEffect(() => {
     if (dialog !== 'intake') setUploadExclusive(false);
@@ -351,10 +390,10 @@ export default function App() {
         </div>}
       </aside>
 
-      <main ref={detail} className="detail-pane" aria-label="题目详情">
+      <main ref={detail} className={`detail-pane ${detailClosing ? 'is-closing' : ''}`} aria-label="题目详情">
         {question ? <>
           <div className="detail-top">
-            <button type="button" className="back-button" aria-label="返回结果列表" onClick={() => setSelected(null)}><ArrowLeft size={18}/>结果</button>
+            <button type="button" className="back-button" aria-label="返回结果列表" onClick={closeDetail}><ArrowLeft size={18}/>结果</button>
             <span className={`type-chip ${question.type}`}>{typeNames[question.type] || question.type}</span>
             <span className="detail-id">{question.external_id || '云端正式题目'}</span>
             <span className="detail-spacer"/>
@@ -417,20 +456,20 @@ export default function App() {
 
     {notice && <div className="toast" role="status">{notice}</div>}
 
-    {dialog === 'auth' && <AuthDialog open catalog={catalog} onClose={() => { setAfterLogin(null); setDialog(null); }} onDone={() => {
+    {dialog === 'auth' && <AuthDialog open closing={dialogClosing} catalog={catalog} onClose={() => { setAfterLogin(null); closeDialog(); }} onDone={() => {
       const next = afterLogin;
       setAfterLogin(null);
       setAccess(currentAccess());
-      setDialog(next || 'account');
+      closeDialog(next || 'account');
     }}/>}
 
-    {dialog === 'account' && <AccountPanel access={access} catalog={catalog} onClose={() => setDialog(null)} onLogin={() => { setAfterLogin(null); setDialog('auth'); }} onAdmin={() => setDialog('admin')} onChanged={() => {
+    {dialog === 'account' && <AccountPanel closing={dialogClosing} access={access} catalog={catalog} onClose={() => closeDialog()} onLogin={() => { setAfterLogin(null); closeDialog('auth'); }} onAdmin={() => closeDialog('admin')} onChanged={() => {
       setAccess(currentAccess());
     }}/>}
 
-    {dialog === 'admin' && <AdminPanel access={access} catalog={catalog} onClose={() => setDialog(null)} onChanged={() => setAccess(currentAccess())}/>}
+    {dialog === 'admin' && <AdminPanel closing={dialogClosing} access={access} catalog={catalog} onClose={() => closeDialog()} onChanged={() => setAccess(currentAccess())}/>}
 
-    {dialog === 'intake' && <IntakeDialog access={access} catalog={catalog} currentBankId={bankId} onExclusiveChange={setUploadExclusive} onClose={() => { setUploadExclusive(false); setDialog(null); }} onUploaded={() => {
+    {dialog === 'intake' && <IntakeDialog closing={dialogClosing} access={access} catalog={catalog} currentBankId={bankId} onExclusiveChange={setUploadExclusive} onClose={() => { setUploadExclusive(false); closeDialog(); }} onUploaded={() => {
       setNotice('上传完成，题库已更新');
       setReloadNonce(nonce => nonce + 1);
     }}/>}

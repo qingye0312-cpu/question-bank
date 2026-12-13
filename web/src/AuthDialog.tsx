@@ -7,8 +7,9 @@ import {loginPassword, registerAccount, resetPassword} from './session';
 
 type Mode = 'login' | 'register' | 'reset';
 
-export function AuthDialog({open, onClose, onDone, catalog}: {
+export function AuthDialog({open, closing = false, onClose, onDone, catalog}: {
   open: boolean;
+  closing?: boolean;
   onClose: () => void;
   onDone: () => void;
   catalog: CloudManifest[];
@@ -97,7 +98,7 @@ export function AuthDialog({open, onClose, onDone, catalog}: {
   const passwordChecks = maintainerPasswordRules(password);
   const registrationReady = passwordMeetsPolicy(password) && password === confirm;
 
-  return <div className="overlay" role="presentation" onMouseDown={event => {
+  return <div className={`overlay ${closing ? 'is-closing' : ''}`} role="presentation" onMouseDown={event => {
     if (event.target === event.currentTarget && !busy) onClose();
   }}>
     <section className="auth-sheet" role="dialog" aria-modal="true" aria-label="登录或注册题库账号">

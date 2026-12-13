@@ -12,7 +12,8 @@ const statusLabels: Record<string, string> = {
   password_reset_required: '等待重置密码',
 };
 
-export function AccountPanel({access, catalog, onClose, onLogin, onAdmin, onChanged}: {
+export function AccountPanel({closing = false, access, catalog, onClose, onLogin, onAdmin, onChanged}: {
+  closing?: boolean;
   access: Access | undefined;
   catalog: CloudManifest[];
   onClose: () => void;
@@ -74,7 +75,7 @@ export function AccountPanel({access, catalog, onClose, onLogin, onAdmin, onChan
     }
   }
 
-  return <div className="overlay account-overlay" role="presentation" onMouseDown={event => {
+  return <div className={`overlay account-overlay ${closing ? 'is-closing' : ''}`} role="presentation" onMouseDown={event => {
     if (event.target === event.currentTarget && !busy) onClose();
   }}>
     <aside className="account-sheet" role="dialog" aria-modal="true" aria-label="账号与权限">

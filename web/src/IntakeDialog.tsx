@@ -116,7 +116,8 @@ function writeBatch(bankId: string, items: BatchItem[]): boolean {
   }
 }
 
-export function IntakeDialog({access, catalog, currentBankId, onClose, onUploaded, onExclusiveChange}: {
+export function IntakeDialog({closing = false, access, catalog, currentBankId, onClose, onUploaded, onExclusiveChange}: {
+  closing?: boolean;
   access: Access | undefined;
   catalog: CloudManifest[];
   currentBankId: string;
@@ -371,7 +372,7 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
   }
 
   if (!access) {
-    return <div className="overlay" role="presentation">
+    return <div className={`overlay ${closing ? 'is-closing' : ''}`} role="presentation">
       <section className="intake-sheet" role="dialog" aria-modal="true" aria-label="录题">
         <header className="intake-head"><div><p className="eyebrow"><FilePlus2 size={15}/> 录题</p><h2>请先登录</h2></div><button className="icon-button" type="button" aria-label="关闭" onClick={onClose}><X size={18}/></button></header>
         <p className="intake-empty">网页录题需要登录具备该题库上传权限的账号。请先登录，或到桌面端使用最高权限账号。</p>
@@ -381,6 +382,7 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
 
   if (phase !== 'edit') {
     return <UploadExperience
+      closing={closing}
       phase={phase}
       stage={stage}
       pending={pending}
@@ -395,7 +397,7 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
     />;
   }
 
-  return <div className="overlay" role="presentation" onMouseDown={event => {
+  return <div className={`overlay ${closing ? 'is-closing' : ''}`} role="presentation" onMouseDown={event => {
     if (event.target === event.currentTarget && !busy) onClose();
   }}>
     <section className="intake-sheet" role="dialog" aria-modal="true" aria-label="粘贴大模型单题 JSON 录题">
@@ -498,7 +500,8 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
   </div>;
 }
 
-function UploadExperience({phase, stage, pending, uploaded, bank, error, retryable, onRetry, onBack, onContinue, onFinish}: {
+function UploadExperience({closing = false, phase, stage, pending, uploaded, bank, error, retryable, onRetry, onBack, onContinue, onFinish}: {
+  closing?: boolean;
   phase: Exclude<Phase, 'edit'>;
   stage: Stage;
   pending: ConfirmedUpload | null;
@@ -517,7 +520,7 @@ function UploadExperience({phase, stage, pending, uploaded, bank, error, retryab
   const added = uploaded?.receipt.added_count || 0;
   const skipped = uploaded?.receipt.duplicate_count || 0;
 
-  return <div className="upload-page" role="dialog" aria-modal="true" aria-label="独占上传题目">
+  return <div className={`upload-page ${closing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="独占上传题目">
     <div className="upload-shell">
       <header className="upload-brand">
         <span className="brand-seal">题</span>

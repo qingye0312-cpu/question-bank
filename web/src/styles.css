@@ -243,6 +243,7 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
   scrollbar-gutter: stable;
   animation: fade-in .3s ease-out both;
 }
+.detail-pane.is-closing { animation: detail-out .18s ease-in both; }
 .detail-top {
   position: sticky; top: 0; z-index: 3;
   display: flex; align-items: center; gap: 10px;
@@ -353,6 +354,18 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
   from { opacity: 0; transform: translate(-50%, 10px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
+@keyframes overlay-out {
+  to { opacity: 0; }
+}
+@keyframes dialog-out {
+  to { opacity: 0; transform: translateY(8px) scale(.985); }
+}
+@keyframes drawer-out {
+  to { opacity: 0; transform: translateX(30px); }
+}
+@keyframes detail-out {
+  to { opacity: 0; transform: translateX(22px); }
+}
 
 /* Dialogs */
 .overlay {
@@ -363,6 +376,19 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
   display: flex; align-items: center; justify-content: center;
   padding: 20px;
   animation: overlay-in .16s ease-out both;
+}
+.overlay.is-closing {
+  animation: overlay-out .18s ease-in both;
+  pointer-events: auto;
+}
+.overlay.is-closing * { pointer-events: none; }
+.overlay.is-closing .auth-sheet,
+.overlay.is-closing .intake-sheet,
+.overlay.is-closing .admin-sheet {
+  animation: dialog-out .18s ease-in both;
+}
+.overlay.is-closing .account-sheet {
+  animation: drawer-out .18s ease-in both;
 }
 .auth-sheet {
   position: relative; width: min(500px, 100%); max-height: 92vh; max-height: 92dvh; overflow-y: auto;
@@ -607,6 +633,9 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
   padding: 32px 20px;
   animation: fade-in .18s ease-out both;
 }
+.upload-page.is-closing { animation: overlay-out .18s ease-in both; pointer-events: auto; }
+.upload-page.is-closing * { pointer-events: none; }
+.upload-page.is-closing .upload-shell { animation: dialog-out .18s ease-in both; }
 .upload-shell {
   width: min(720px, 100%); margin: auto;
   background: var(--surface); border-top: 5px solid var(--pine);
@@ -723,6 +752,7 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
     padding-bottom: env(safe-area-inset-bottom, 0px);
     animation: detail-in .24s cubic-bezier(.2,.75,.25,1) both;
   }
+  .has-detail .detail-pane.is-closing { animation: detail-out .18s ease-in both; }
   .detail-top { padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; }
   .back-button { display: inline-flex; padding: 7px 4px; margin-left: -4px; }
   .question { padding: 24px 20px calc(60px + env(safe-area-inset-bottom, 0px)); }

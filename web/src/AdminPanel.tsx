@@ -33,7 +33,8 @@ type Account = {
   revoked_at?: string | null;
 };
 
-export function AdminPanel({access, catalog, onClose, onChanged}: {
+export function AdminPanel({closing = false, access, catalog, onClose, onChanged}: {
+  closing?: boolean;
   access: Access | undefined;
   catalog: CloudManifest[];
   onClose: () => void;
@@ -166,7 +167,7 @@ export function AdminPanel({access, catalog, onClose, onChanged}: {
   const pendingAccounts = accounts.filter(account => account.status !== 'approved'
     && account.status !== 'revoked' && account.status !== 'pending');
 
-  return <div className="overlay admin-overlay" role="presentation" onMouseDown={event => {
+  return <div className={`overlay admin-overlay ${closing ? 'is-closing' : ''}`} role="presentation" onMouseDown={event => {
     if (event.target === event.currentTarget && !busy) onClose();
   }}>
     <section className="admin-sheet" role="dialog" aria-modal="true" aria-label="权限管理">
