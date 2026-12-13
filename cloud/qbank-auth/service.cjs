@@ -12,6 +12,20 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
     decodeSubmission: envelope => decodeUpload(envelope, parseDelta, parseModelReply)});
   const access = createAccessRegistry({store,clock});
   const rate = new Map();
+  // qbank-auth runs as one process on the OrangePi host. Serialize merges per
+  // bank so two maintainers uploading at the same instant both merge against
+  // the latest revision instead of competing for the same optimistic commit.
+  // The workflow still retries revision conflicts for multi-process deploys.
+  const uploadQueues = new Map();
+  function serialUpload(bankId, task) {
+    const previous = uploadQueues.get(bankId) || Promise.resolve();
+    const current = previous.then(task, task);
+    const tail = current.then(() => undefined, () => undefined);
+    uploadQueues.set(bankId, tail);
+    return current.finally(() => {
+      if (uploadQueues.get(bankId) === tail) uploadQueues.delete(bankId);
+    });
+  }
   function throttle(key, maximum) {
     const minute = Math.floor(clock() / 60000);
     for (const [k, v] of rate) if (v.minute !== minute) rate.delete(k);
@@ -366,32 +380,36 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
       if (!auth.capabilities?.includes('maintainer:manage')&&!auth.grants[delta.bank_id]?.includes('upload')) fail(403, 'BANK_FORBIDDEN', '没有此题库的上传权限');
       if (config.banks.find(b => b.bank_id === delta.bank_id)?.name !== delta.name)
         fail(422, 'BANK_NAME_MISMATCH', '题库名称与云端目录不一致，请先同步题库信息');
-      // Do not reserve a submission before the formal bank exists. This keeps
-      // a failed pre-seed attempt from becoming a misleading retry record.
-      await workflow.ensureReady(config, delta.bank_id);
-      const key = `inbox/${delta.bank_id}/${delta.batch_id}.json`;
-      const record = { format: 'qbank-submission-1', submission_id: sha256(`${delta.bank_id}/${delta.batch_id}`),
-        bank_id: delta.bank_id, batch_id: delta.batch_id, sha256: envelope.sha256, payload_sha256: delta.sha256,
-        question_count: delta.question_count, status:'merging', accepted_at: new Date(clock()).toISOString(),
-        submitted_by: sha256(`${config.appId}\0${auth.openid}`), status_mode:body.status_mode||'preserve', note, package: envelope };
-      record.confirmation={version:1,actor:record.submitted_by,confirmed_at:record.accepted_at,sha256:record.sha256};
-      record.uploader_account_id=auth.account_id||auth.maintainer_id||auth.openid;
-      record.uploader_real_name=typeof auth.real_name==='string'&&auth.real_name.trim()&&auth.real_name.trim()!=='未记录'
-        ?auth.real_name.trim():'star';
-      record.uploader_nickname=typeof auth.nickname==='string'&&auth.nickname.trim()&&auth.nickname.trim()!=='未记录'
-        ?auth.nickname.trim():'star';
-      record.uploader_auth_type=auth.password_account?'password':'key';
-      let accepted;
-      try { accepted = await store.createSubmission(key, record); }
-      catch { fail(502, 'STORAGE_UNAVAILABLE', '云端保存未确认，请保留本地批次并重试'); }
-      if (!accepted || accepted.record?.format !== 'qbank-submission-1')
-        fail(502, 'STORAGE_UNAVAILABLE', '云端记录无效，请联系维护者');
-      if (accepted.record.sha256 !== record.sha256 || accepted.record.bank_id !== delta.bank_id || accepted.record.batch_id !== delta.batch_id
-        || accepted.record.submitted_by !== record.submitted_by || (accepted.record.note||'') !== note)
-        fail(409, 'BATCH_CONFLICT', '此批次已提交不同内容，请使用新批次提交修改');
-      let merged;
-      try { merged=await workflow.mergeSubmission(config,accepted.record,delta,auth); }
-      catch(error){ if(error instanceof HttpError)throw error; fail(502,'MERGE_UNAVAILABLE','云端已保存上传包，但尚未完成合并；请重试同一批次'); }
+      const uploaded = await serialUpload(delta.bank_id, async () => {
+        // Do not reserve a submission before the formal bank exists. This keeps
+        // a failed pre-seed attempt from becoming a misleading retry record.
+        await workflow.ensureReady(config, delta.bank_id);
+        const key = `inbox/${delta.bank_id}/${delta.batch_id}.json`;
+        const record = { format: 'qbank-submission-1', submission_id: sha256(`${delta.bank_id}/${delta.batch_id}`),
+          bank_id: delta.bank_id, batch_id: delta.batch_id, sha256: envelope.sha256, payload_sha256: delta.sha256,
+          question_count: delta.question_count, status:'merging', accepted_at: new Date(clock()).toISOString(),
+          submitted_by: sha256(`${config.appId}\0${auth.openid}`), status_mode:body.status_mode||'preserve', note, package: envelope };
+        record.confirmation={version:1,actor:record.submitted_by,confirmed_at:record.accepted_at,sha256:record.sha256};
+        record.uploader_account_id=auth.account_id||auth.maintainer_id||auth.openid;
+        record.uploader_real_name=typeof auth.real_name==='string'&&auth.real_name.trim()&&auth.real_name.trim()!=='未记录'
+          ?auth.real_name.trim():'star';
+        record.uploader_nickname=typeof auth.nickname==='string'&&auth.nickname.trim()&&auth.nickname.trim()!=='未记录'
+          ?auth.nickname.trim():'star';
+        record.uploader_auth_type=auth.password_account?'password':'key';
+        let accepted;
+        try { accepted = await store.createSubmission(key, record); }
+        catch { fail(502, 'STORAGE_UNAVAILABLE', '云端保存未确认，请保留本地批次并重试'); }
+        if (!accepted || accepted.record?.format !== 'qbank-submission-1')
+          fail(502, 'STORAGE_UNAVAILABLE', '云端记录无效，请联系维护者');
+        if (accepted.record.sha256 !== record.sha256 || accepted.record.bank_id !== delta.bank_id || accepted.record.batch_id !== delta.batch_id
+          || accepted.record.submitted_by !== record.submitted_by || (accepted.record.note||'') !== note)
+          fail(409, 'BATCH_CONFLICT', '此批次已提交不同内容，请使用新批次提交修改');
+        let merged;
+        try { merged=await workflow.mergeSubmission(config,accepted.record,delta,auth); }
+        catch(error){ if(error instanceof HttpError)throw error; fail(502,'MERGE_UNAVAILABLE','云端已保存上传包，但尚未完成合并；请重试同一批次'); }
+        return {accepted, merged};
+      });
+      const {accepted, merged} = uploaded;
       return respond(accepted.created ? 201 : 200, { receipt: receipt(accepted.record,merged.merge), duplicate: !accepted.created,
         merged: merged.merged, version: merged.manifest, merge: merged.merge });
     } catch (error) {

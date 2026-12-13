@@ -568,6 +568,90 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .intake-message.success svg { color: var(--pine); flex-shrink: 0; margin-top: 2px; }
 .intake-done { margin-top: 12px; border: 1px solid var(--pine); background: transparent; color: var(--pine); border-radius: 3px; padding: 8px 14px; font-size: 12.5px; }
 
+/* Exclusive upload page */
+.upload-page {
+  position: fixed; inset: 0; z-index: 120;
+  background: var(--paper);
+  overflow-y: auto;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 32px 20px;
+  animation: fade-in .18s ease-out both;
+}
+.upload-shell {
+  width: min(720px, 100%); margin: auto;
+  background: var(--surface); border-top: 5px solid var(--pine);
+  box-shadow: var(--shadow); padding: 28px 34px 32px;
+  animation: dialog-in .24s cubic-bezier(.2,.75,.25,1) both;
+}
+.upload-brand { display: flex; align-items: center; gap: 10px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.upload-brand b { font-family: var(--serif); font-size: 20px; letter-spacing: .1em; display: block; }
+.upload-brand small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 3px; }
+.upload-lock {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--line-strong); border-radius: 20px; padding: 4px 9px;
+  color: var(--muted); font-size: 10.5px; white-space: nowrap;
+}
+.upload-spinner {
+  width: 68px; height: 68px; margin: 30px auto 16px;
+  display: grid; place-items: center; border-radius: 50%;
+  color: var(--pine); background: var(--pine-wash);
+}
+.upload-eyebrow { font-size: 11px; letter-spacing: .12em; color: var(--muted); margin: 0 0 6px; text-align: center; }
+.upload-shell h1 { font-family: var(--serif); font-size: 30px; font-weight: 600; text-align: center; margin: 0 0 8px; }
+.upload-lead { text-align: center; color: var(--ink-soft); font-size: 13px; line-height: 1.8; margin: 0 auto 22px; max-width: 48ch; }
+.upload-target {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  padding: 11px 2px; font-size: 12px; color: var(--muted);
+}
+.upload-target b { color: var(--ink); font-size: 13px; text-align: right; }
+.upload-question { border-bottom: 1px solid var(--line); padding: 14px 2px; }
+.upload-question > span { display: block; font-size: 10.5px; letter-spacing: .1em; color: var(--muted); margin-bottom: 6px; }
+.upload-question p { font-family: var(--serif); font-size: 17px; line-height: 1.65; margin: 0 0 5px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.upload-question small { color: var(--muted); font-size: 11.5px; }
+.upload-steps { list-style: none; padding: 0; margin: 20px 0 14px; display: grid; gap: 9px; }
+.upload-step { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; }
+.upload-step-mark {
+  width: 22px; height: 22px; border: 1px solid var(--line-strong); border-radius: 50%;
+  display: grid; place-items: center; font-family: var(--mono); font-size: 10px; flex-shrink: 0;
+}
+.upload-step.done { color: var(--ink-soft); }
+.upload-step.done .upload-step-mark { background: var(--pine); border-color: var(--pine); color: var(--on-pine); }
+.upload-step.active { color: var(--ink); font-weight: 600; }
+.upload-step.active .upload-step-mark { border-color: var(--pine); color: var(--pine); animation: step-pulse 1.4s ease-in-out infinite; }
+.upload-progress { height: 4px; background: var(--pine-wash); border-radius: 2px; overflow: hidden; }
+.upload-progress i { display: block; height: 100%; background: var(--pine); transition: width .45s cubic-bezier(.2,.75,.25,1); }
+.upload-warning {
+  margin: 16px 0 0; padding: 9px 11px; font-size: 11.5px; line-height: 1.7;
+  color: var(--amber); background: var(--amber-soft); display: flex; align-items: center; gap: 6px;
+}
+.upload-result-icon {
+  width: 76px; height: 76px; margin: 28px auto 14px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--pine); background: var(--pine-wash);
+  animation: pop-in .3s cubic-bezier(.2,.75,.25,1) both;
+}
+.upload-result-icon.error { color: var(--danger); background: var(--danger-soft); }
+.upload-summary {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 20px 0 0;
+  border: 1px solid var(--line); background: var(--line);
+}
+.upload-summary div { background: var(--surface); padding: 11px 13px; }
+.upload-summary dt { font-size: 10.5px; color: var(--muted); letter-spacing: .06em; margin-bottom: 4px; }
+.upload-summary dd { margin: 0; font-size: 13px; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.upload-actions { display: flex; justify-content: center; gap: 9px; margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; flex-wrap: wrap; }
+.upload-actions button { border: 1px solid var(--line-strong); background: transparent; color: var(--ink-soft); border-radius: 3px; padding: 9px 16px; font-size: 12.5px; }
+.upload-actions .primary { background: var(--pine); border-color: var(--pine); color: var(--on-pine); }
+.upload-note, .upload-footnote { text-align: center; color: var(--muted); font-size: 11px; line-height: 1.7; margin: 14px 0 0; }
+@keyframes step-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--pine-wash); }
+  50% { box-shadow: 0 0 0 4px var(--pine-wash); }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(.72); }
+  70% { opacity: 1; transform: scale(1.04); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 @media (max-width: 900px) {
   .overlay {
     padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));
@@ -637,6 +721,15 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
   .intake-json-head { flex-wrap: wrap; }
   .intake-actions { flex-wrap: wrap; }
   .intake-actions button { flex: 1 1 auto; }
+  .upload-page { padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .upload-shell { padding: 22px 18px calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .upload-shell h1 { font-size: 26px; }
+  .upload-summary { grid-template-columns: 1fr 1fr; }
+  .upload-summary div { padding: 9px 10px; }
+  .upload-actions { gap: 8px; }
+  .upload-actions button { flex: 1 1 auto; padding: 9px 11px; }
+  .upload-result-icon { width: 64px; height: 64px; margin: 20px auto 12px; }
+  .upload-lead { margin-bottom: 16px; }
   .toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
 }
 

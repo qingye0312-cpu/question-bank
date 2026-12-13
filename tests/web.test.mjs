@@ -74,3 +74,19 @@ test('permission and account sheets exit from the left and the desktop admin lis
   assert.match(css, /@keyframes detail-in/);
   assert.match(css, /prefers-reduced-motion: reduce/);
 });
+
+test('web upload uses an exclusive progress page and a cross-tab lock', () => {
+  const intake = read('web/src/IntakeDialog.tsx');
+  const app = read('web/src/App.tsx');
+  const service = read('cloud/qbank-auth/service.cjs');
+  assert.match(intake, /upload-page/);
+  assert.match(intake, /独占上传/);
+  assert.match(intake, /qbank-upload-v1/);
+  assert.match(intake, /beforeunload/);
+  assert.match(intake, /uploading\.current/);
+  assert.match(intake, /重试上传/);
+  assert.match(intake, /上传完成/);
+  assert.match(app, /uploadExclusive/);
+  assert.match(service, /serialUpload/);
+  assert.match(service, /uploadQueues/);
+});

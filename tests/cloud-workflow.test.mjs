@@ -7,6 +7,7 @@ import {gzipSync} from 'node:zlib';
 import {parseDelta,validateStandardQuestion,parseModelReply,sha256,deltaPackage} from '../desktop/shared/intake.ts';
 import {readManifest,readQuestionFile,readOperationsFile} from '../desktop/shared/sync.ts';
 import {encodeUpload} from '../tools/encode-upload.mjs';
+import {buildConfirmedUpload} from '../web/src/intake-upload.ts';
 
 const require=createRequire(import.meta.url);
 const {createHandler}=require('../cloud/qbank-auth/service.cjs');
@@ -73,6 +74,56 @@ test('one compressed Base64 upload is decoded, decompressed, merged, recompresse
   assert.equal(duplicate.status,200);
   assert.equal(duplicate.data.receipt.status,'duplicate');
   assert.equal((await s.store.readState(id)).merge_history.length,1);
+});
+
+test('a package built by the web intake is accepted by the real upload and merge path',async()=>{
+  const s=setup(),token=await s.login();await seed(s,token);
+  const text=JSON.stringify({
+    format:'qbank-photo-question-1',type:'single',stem:'网页构建包验收题',
+    options:[{key:'A',content:'选项 A'},{key:'B',content:'选项 B'}],answer:['A'],answer_origin:'inferred',
+    explanation:'网页构建包解析',model:{name:'验收模型',version:'1.0',version_source:'user'},warnings:[],
+  });
+  const built=buildConfirmedUpload({bank_id:id,name:delta.name},text);
+  const response=await s.call('POST','/v1/uploads',built.body,token);
+  assert.equal(response.status,201,JSON.stringify(response.data));
+  assert.equal(response.data.receipt.added_count,1);
+  const state=await s.store.readState(id);
+  assert.equal(state.formal.some(question=>question.question_id===built.question.question_id),true);
+  assert.equal(state.formal.find(question=>question.question_id===built.question.question_id)?.stem,'网页构建包验收题');
+});
+
+test('simultaneous uploads to one bank are serialized without losing either question',async()=>{
+  const s=setup(),token=await s.login();const base=await seed(s,token);
+  const incoming=Array.from({length:6},(_,index)=>({...questions[0],question_id:randomUUID(),stem:`并发上传题 ${index+1}`}));
+  const packageFor=question=>encodeUpload(deltaPackage(id,delta.name,randomUUID(),[question],new Date().toISOString()));
+  const results=await Promise.all(incoming.map(question=>s.call('POST','/v1/uploads',packageFor(question),token)));
+  for(const result of results){
+    assert.equal(result.status,201,JSON.stringify(result.data));
+    assert.equal(result.data.receipt.added_count,1);
+  }
+  const state=await s.store.readState(id);
+  assert.equal(state.revision,7);
+  assert.equal(state.formal.length,7);
+  assert.equal(state.merge_history.length,6);
+  assert.deepEqual(new Set(state.formal.map(question=>question.question_id)),
+    new Set([base.question_id,...incoming.map(question=>question.question_id)]));
+});
+
+test('the same batch submitted concurrently merges once and returns one duplicate receipt',async()=>{
+  const s=setup(),token=await s.login();await seed(s,token);
+  const question={...questions[0],question_id:randomUUID(),stem:'同一批次并发上传'};
+  const raw=deltaPackage(id,delta.name,randomUUID(),[question],new Date().toISOString());
+  const packet=encodeUpload(raw);
+  const [a,b]=await Promise.all([
+    s.call('POST','/v1/uploads',packet,token),
+    s.call('POST','/v1/uploads',packet,token),
+  ]);
+  assert.deepEqual([a.status,b.status].sort(),[200,201]);
+  assert.deepEqual([a.data.receipt.status,b.data.receipt.status].sort(),['duplicate','merged']);
+  const state=await s.store.readState(id);
+  assert.equal(state.revision,2);
+  assert.equal(state.formal.length,2);
+  assert.equal(state.merge_history.length,1);
 });
 
 test('preserve-status upload inserts unreviewed questions into the formal question file',async()=>{

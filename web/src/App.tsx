@@ -67,6 +67,7 @@ export default function App() {
   const [elapsed, setElapsed] = useState(0);
   const [access, setAccess] = useState<Access | undefined>();
   const [dialog, setDialog] = useState<'auth' | 'account' | 'admin' | 'intake' | null>(null);
+  const [uploadExclusive, setUploadExclusive] = useState(false);
   const [afterLogin, setAfterLogin] = useState<'intake' | null>(null);
   const [showAnswer, setShowAnswer] = useState(true);
   const [notice, setNotice] = useState('');
@@ -181,6 +182,12 @@ export default function App() {
 
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
+      if (uploadExclusive) {
+        if (event.key === 'Escape' || event.key === '/' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) {
+          event.preventDefault();
+        }
+        return;
+      }
       const target = event.target as HTMLElement | null;
       const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
       if ((event.key === '/' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) && !typing) {
@@ -193,6 +200,10 @@ export default function App() {
     };
     window.addEventListener('keydown', handle);
     return () => window.removeEventListener('keydown', handle);
+  }, [dialog, uploadExclusive]);
+
+  useEffect(() => {
+    if (dialog !== 'intake') setUploadExclusive(false);
   }, [dialog]);
 
   useEffect(() => {
@@ -419,8 +430,8 @@ export default function App() {
 
     {dialog === 'admin' && <AdminPanel access={access} catalog={catalog} onClose={() => setDialog(null)} onChanged={() => setAccess(currentAccess())}/>}
 
-    {dialog === 'intake' && <IntakeDialog access={access} catalog={catalog} currentBankId={bankId} onClose={() => setDialog(null)} onUploaded={() => {
-      setNotice('已提交到云端，正在刷新题库…');
+    {dialog === 'intake' && <IntakeDialog access={access} catalog={catalog} currentBankId={bankId} onExclusiveChange={setUploadExclusive} onClose={() => { setUploadExclusive(false); setDialog(null); }} onUploaded={() => {
+      setNotice('上传完成，题库已更新');
       setReloadNonce(nonce => nonce + 1);
     }}/>}
   </div>;
