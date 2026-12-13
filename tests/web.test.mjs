@@ -125,4 +125,5 @@ test('the export button is permission-gated and opens the full browser export fl
   assert.match(dialog, /buildJsonl/);
   assert.match(css, /\.topbar-export/);
   assert.match(css, /\.export-sheet/);
+  assert.match(css, /aspect-ratio: 16 \/ 9/);
 });

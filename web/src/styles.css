@@ -739,7 +739,8 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 /* Export dialog */
 .export-overlay { align-items: center; padding: 2rem; }
 .export-sheet {
-  width: min(68rem, calc(100vw - 2rem));
+  width: min(68rem, calc(100vw - 2rem), calc(177.778dvh - 7.111rem));
+  height: auto; aspect-ratio: 16 / 9;
   max-height: calc(100dvh - 2rem);
   background: var(--surface); border: 1px solid var(--line);
   border-radius: 14px; box-shadow: var(--shadow);
@@ -775,6 +776,7 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .export-scopes button:hover { background: var(--pine-wash); }
 .export-scopes button.active { background: var(--surface); color: var(--pine); box-shadow: 0 1px 4px var(--shadow); font-weight: 600; }
 .export-summary { width: 100%; text-align: center; padding: .5rem 0; }
+.export-body > .export-summary { flex: 1; display: flex; flex-direction: column; justify-content: center; }
 .export-summary strong { display: block; color: var(--pine); font-size: 3.25rem; font-weight: 650; letter-spacing: -.045em; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .export-summary strong span { margin-left: .45rem; font-size: .95rem; font-weight: 500; letter-spacing: 0; }
 .export-summary p { margin: .75rem 0 0; color: var(--muted); font-size: .85rem; }
