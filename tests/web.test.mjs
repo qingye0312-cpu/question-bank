@@ -34,3 +34,14 @@ test('the deploy script publishes the built files into the Caddy root', () => {
   assert.match(script, /\/home\/orangepi\/qbank\/web/);
   assert.match(script, /rsync/);
 });
+
+test('the web detail has no copy action and intake reuses desktop validation', () => {
+  const app = read('web/src/App.tsx');
+  assert.doesNotMatch(app, /复制题目与答案|copyQuestion/);
+  const intake = read('web/src/IntakeDialog.tsx');
+  assert.match(intake, /parseModelReply/);
+  const upload = read('web/src/intake-upload.ts');
+  assert.match(upload, /qbank-confirmed-upload-1/);
+  assert.match(upload, /qbank-upload-1/);
+  assert.match(upload, /validateStandardQuestion/);
+});

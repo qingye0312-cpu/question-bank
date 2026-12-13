@@ -128,6 +128,12 @@ a { color: var(--pine); text-underline-offset: 3px; }
   border: 1px solid var(--line); border-radius: 3px; background: transparent; color: var(--ink-soft);
 }
 .topbar-icon:hover { border-color: var(--pine); color: var(--pine); }
+.topbar-intake {
+  display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px;
+  border: 1px solid var(--pine); border-radius: 3px; background: var(--pine-wash);
+  color: var(--pine); font-size: 13px; font-weight: 600;
+}
+.topbar-intake:hover { background: var(--pine-soft); }
 .account-button {
   display: inline-flex; align-items: center; gap: 8px; height: 38px;
   border: 1px solid var(--line); border-radius: 3px; padding: 0 11px;
@@ -448,15 +454,59 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .admin-editor-actions button { border: 1px solid var(--line-strong); background: transparent; color: var(--ink-soft); border-radius: 3px; padding: 8px 14px; font-size: 12.5px; }
 .admin-editor-actions .primary { background: var(--pine); color: var(--on-pine); border-color: var(--pine); }
 
+/* Intake */
+.intake-sheet {
+  width: min(720px, 100%); max-height: 92dvh; overflow: hidden;
+  background: var(--surface); border-top: 5px solid var(--pine);
+  box-shadow: var(--shadow); padding: 24px 28px 26px;
+  display: flex; flex-direction: column;
+}
+.intake-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 18px; flex-shrink: 0; }
+.intake-head h2 { font-family: var(--serif); font-size: 24px; margin: 0 0 5px; font-weight: 600; }
+.intake-head p { margin: 0; font-size: 12px; line-height: 1.7; }
+.intake-empty { color: var(--muted); font-size: 13px; line-height: 1.9; border-left: 3px solid var(--pine); padding: 4px 0 4px 13px; }
+.intake-bank { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--ink-soft); margin-bottom: 14px; }
+.intake-bank select, .intake-json textarea {
+  border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink);
+  border-radius: 3px; padding: 9px 11px; outline: none;
+}
+.intake-bank select:focus, .intake-json textarea:focus { border-color: var(--pine); box-shadow: 0 0 0 3px var(--pine-wash); }
+.intake-json { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--ink-soft); }
+.intake-json textarea { font-family: var(--mono); font-size: 12px; line-height: 1.65; resize: vertical; min-height: 170px; max-height: 230px; }
+.intake-format { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
+.intake-format summary { cursor: pointer; color: var(--pine); }
+.intake-format pre { margin: 9px 0 0; padding: 12px; overflow-x: auto; background: var(--paper-deep); border: 1px solid var(--line); font-size: 11px; line-height: 1.6; }
+.intake-preview { margin-top: 16px; border: 1px solid var(--line); border-top: 3px solid var(--pine); background: var(--paper); padding: 15px 16px; max-height: 300px; overflow-y: auto; }
+.intake-preview-head { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 11px; }
+.intake-preview h3 { font-family: var(--serif); font-size: 19px; line-height: 1.65; margin: 10px 0; font-weight: 600; white-space: pre-wrap; }
+.intake-preview ol { margin: 0 0 10px; padding-left: 22px; font-size: 13px; line-height: 1.8; color: var(--ink-soft); }
+.intake-preview li.correct { color: var(--pine); font-weight: 600; }
+.intake-answer { font-size: 13px; color: var(--pine); font-weight: 700; margin: 0 0 8px; }
+.intake-explanation { font-size: 12.5px; line-height: 1.8; color: var(--ink-soft); white-space: pre-wrap; margin: 0; }
+.intake-warning { margin: 10px 0 0; font-size: 11.5px; line-height: 1.7; color: var(--amber); background: var(--amber-soft); padding: 8px 10px; }
+.intake-note { font-size: 11.5px; line-height: 1.7; color: var(--muted); margin: 14px 0 0; }
+.intake-body { overflow-y: auto; min-height: 0; padding-right: 4px; }
+.intake-footer { flex-shrink: 0; background: var(--surface); }
+.intake-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 16px; border-top: 1px solid var(--line); padding-top: 15px; }
+.intake-actions button { border: 1px solid var(--line-strong); background: transparent; color: var(--ink-soft); border-radius: 3px; padding: 9px 15px; font-size: 12.5px; }
+.intake-actions .primary { background: var(--pine); border-color: var(--pine); color: var(--on-pine); }
+.intake-message { display: flex; align-items: flex-start; gap: 7px; margin: 13px 0 0; padding: 10px 12px; border-left: 3px solid var(--danger); background: var(--danger-soft); color: var(--ink-soft); font-size: 12px; line-height: 1.7; }
+.intake-message.success { border-left-color: var(--pine); background: var(--pine-wash); }
+.intake-message.success svg { color: var(--pine); flex-shrink: 0; margin-top: 2px; }
+.intake-done { margin-top: 12px; border: 1px solid var(--pine); background: transparent; color: var(--pine); border-radius: 3px; padding: 8px 14px; font-size: 12.5px; }
+
 @media (max-width: 900px) {
   .topbar { flex-wrap: wrap; padding: 10px 14px; gap: 10px; }
   .brand-words small { display: none; }
   .bank-picker { max-width: none; flex: 1 1 0; min-width: 0; }
+  .bank-picker > svg:first-child { display: none; }
   .bank-picker select { max-width: none; width: 100%; min-width: 0; }
   .search-field { order: 10; flex-basis: 100%; max-width: none; }
   .topbar-actions { margin-left: auto; }
   .account-button > span:not(.account-avatar) { display: none; }
   .account-button { padding: 0 9px; }
+  .topbar-intake { width: 38px; padding: 0; justify-content: center; }
+  .topbar-intake span { display: none; }
   .workbench-body { grid-template-columns: minmax(0, 1fr); }
   .result-pane { border-right: 0; }
   .detail-pane { display: none; }
@@ -476,6 +526,9 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
   .admin-sheet { max-height: 100dvh; height: 100dvh; padding: 18px 16px 30px; }
   .auth-sheet { padding: 24px 20px 20px; }
   .auth-grid { grid-template-columns: 1fr; }
+  .intake-sheet { padding: 20px 16px 22px; max-height: 100dvh; }
+  .intake-actions { flex-wrap: wrap; }
+  .intake-actions button { flex: 1 1 auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {
-  AlertCircle, ArrowLeft, BookOpen, Check, ChevronDown, Copy, Layers, Loader2,
+  AlertCircle, ArrowLeft, BookOpen, Check, ChevronDown, FilePlus2, Layers, Loader2,
   RefreshCw, Search, ShieldCheck, UserRound, X,
 } from 'lucide-react';
 import type {CloudManifest} from '../../desktop/shared/sync';
@@ -14,6 +14,7 @@ import {fetchCatalog, loadBank, type LoadedBank, type LoadStage} from './bank';
 import {AuthDialog} from './AuthDialog';
 import {AccountPanel} from './AccountPanel';
 import {AdminPanel} from './AdminPanel';
+import {IntakeDialog} from './IntakeDialog';
 import {canManageMaintainers, currentAccess, restoreSession, subscribeAccess, type Access} from './session';
 
 const SAVED_BANK = 'qbank-web-bank-v1';
@@ -65,8 +66,8 @@ export default function App() {
   const [visible, setVisible] = useState(72);
   const [elapsed, setElapsed] = useState(0);
   const [access, setAccess] = useState<Access | undefined>();
-  const [dialog, setDialog] = useState<'auth' | 'account' | 'admin' | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [dialog, setDialog] = useState<'auth' | 'account' | 'admin' | 'intake' | null>(null);
+  const [afterLogin, setAfterLogin] = useState<'intake' | null>(null);
   const [showAnswer, setShowAnswer] = useState(true);
   const [notice, setNotice] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
@@ -236,14 +237,13 @@ export default function App() {
     list.current?.scrollTo({top: 0});
   }
 
-  function copyQuestion() {
-    if (!question) return;
-    const text = `${question.stem}\n${question.options.map(option => `${option.key}. ${option.content}`).join('\n')}\n答案：${answerOf(question)}${question.explanation ? `\n解析：${question.explanation}` : ''}`;
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setNotice('题目与答案已复制');
-      window.setTimeout(() => setCopied(false), 1600);
-    }).catch(() => setNotice('浏览器未允许访问剪贴板'));
+  function startIntake() {
+    if (!access) {
+      setAfterLogin('intake');
+      setDialog('auth');
+      return;
+    }
+    setDialog('intake');
   }
 
   const accountLabel = access?.real_name || access?.nickname || '';
@@ -273,8 +273,9 @@ export default function App() {
       </div>
 
       <div className="topbar-actions">
+        <button type="button" className="topbar-intake" onClick={startIntake} aria-label="录题"><FilePlus2 size={17}/><span>录题</span></button>
         {access && canManageMaintainers(access) && <button type="button" className="topbar-icon" title="权限管理" aria-label="权限管理" onClick={() => setDialog('admin')}><ShieldCheck size={19}/></button>}
-        <button type="button" className={`account-button ${access ? '' : 'guest'}`} onClick={() => setDialog(access ? 'account' : 'auth')} aria-label={access ? '账号与权限' : '登录或注册'}>
+        <button type="button" className={`account-button ${access ? '' : 'guest'}`} onClick={() => { setAfterLogin(null); setDialog(access ? 'account' : 'auth'); }} aria-label={access ? '账号与权限' : '登录或注册'}>
           {access ? <span className="account-avatar">{Array.from(accountLabel || '题')[0]}</span> : <UserRound size={18}/>}
           <span>{access ? accountLabel : '登录'}</span>
         </button>
@@ -341,7 +342,6 @@ export default function App() {
             <span className={`type-chip ${question.type}`}>{typeNames[question.type] || question.type}</span>
             <span className="detail-id">{question.external_id || '云端正式题目'}</span>
             <span className="detail-spacer"/>
-            <button type="button" className="icon-button" aria-label="复制题目与答案" title="复制题目与答案" onClick={copyQuestion}>{copied ? <Check size={17}/> : <Copy size={17}/>}</button>
           </div>
           <article className="question">
             <header className="question-head">
@@ -401,15 +401,22 @@ export default function App() {
 
     {notice && <div className="toast" role="status">{notice}</div>}
 
-    {dialog === 'auth' && <AuthDialog open catalog={catalog} onClose={() => setDialog(null)} onDone={() => {
-      setDialog('account');
+    {dialog === 'auth' && <AuthDialog open catalog={catalog} onClose={() => { setAfterLogin(null); setDialog(null); }} onDone={() => {
+      const next = afterLogin;
+      setAfterLogin(null);
       setAccess(currentAccess());
+      setDialog(next || 'account');
     }}/>}
 
-    {dialog === 'account' && <AccountPanel access={access} catalog={catalog} onClose={() => setDialog(null)} onLogin={() => setDialog('auth')} onAdmin={() => setDialog('admin')} onChanged={() => {
+    {dialog === 'account' && <AccountPanel access={access} catalog={catalog} onClose={() => setDialog(null)} onLogin={() => { setAfterLogin(null); setDialog('auth'); }} onAdmin={() => setDialog('admin')} onChanged={() => {
       setAccess(currentAccess());
     }}/>}
 
     {dialog === 'admin' && <AdminPanel access={access} catalog={catalog} onClose={() => setDialog(null)} onChanged={() => setAccess(currentAccess())}/>}
+
+    {dialog === 'intake' && <IntakeDialog access={access} catalog={catalog} currentBankId={bankId} onClose={() => setDialog(null)} onUploaded={() => {
+      setNotice('已提交到云端，正在刷新题库…');
+      setReloadNonce(nonce => nonce + 1);
+    }}/>}
   </div>;
 }

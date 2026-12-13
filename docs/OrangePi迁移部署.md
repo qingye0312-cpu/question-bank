@@ -216,6 +216,7 @@ OrangePi 用户级 `qbank-backup.timer` 每天 03:30（随机延迟 15 分钟）
 
 - 公网地址：`https://qbank.acharrystar.top:8013/`
 - 网页登录使用独立的 `web` 会话槽；同一账号重新登录只让旧网页会话失效，不影响桌面端和小程序。
+- 登录后可以粘贴大模型单题 JSON，复用桌面端 `parseModelReply` 校验并直接提交到有上传权限的题库；不保存网页草稿。
 - 账号、注册、密码重置、权限申请和 `maintainer:manage` 管理接口与桌面端完全同源，数据都在 `~/qbank/data/qbank-auth`。
 - `qbank-auth` 已升级到 `0.2.51`，`QBANK_ALLOWED_ORIGINS` 为 `["https://qbank.acharrystar.top:8013"]`。
 - Caddy 为网页端设置 CSP、`nosniff`、Referrer-Policy；`/assets/*` 使用一年 immutable 缓存，`index.html` 使用 no-cache。
