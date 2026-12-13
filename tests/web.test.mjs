@@ -116,6 +116,7 @@ test('the export button is permission-gated and opens the full browser export fl
   assert.match(app, /hasWordExportPermission/);
   assert.match(app, /canExport && <button type="button" className="topbar-export"/);
   assert.match(app, /<ExportDialog/);
+  assert.match(dialog, /DateTimePicker/);
   assert.match(dialog, /按录入时间/);
   assert.match(dialog, /按修订版本/);
   assert.match(dialog, /buildPackage/);

@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useState} from 'react';
-import {Download, FileText, Loader2, X} from 'lucide-react';
+import {ArrowRight, ChevronDown, Download, FileText, Loader2, X} from 'lucide-react';
+import {DateTimePicker} from '../../desktop/src/date-time-picker';
 import type {CloudManifest, CloudOperationsFile} from '../../desktop/shared/sync';
 import {operationsFilePath, readOperationsFile} from '../../desktop/shared/sync';
 import {operationUploader, revisionQuestionSummary, selectRevisionQuestions} from '../../desktop/src/cloud/revision-export';
@@ -47,10 +48,8 @@ export function ExportDialog({closing = false, catalog, currentBankId, onClose}:
   const [bankId, setBankId] = useState(() => catalog.some(bank => bank.bank_id === currentBankId) ? currentBankId : catalog[0]?.bank_id || '');
   const [format, setFormat] = useState<ExportFormat>('docx');
   const [scope, setScope] = useState<ExportScope>('all');
-  const [startDate, setStartDate] = useState(dateValue(new Date()));
-  const [startTime, setStartTime] = useState('00:00');
-  const [endDate, setEndDate] = useState(dateValue(new Date()));
-  const [endTime, setEndTime] = useState('23:59');
+  const [start, setStart] = useState({date: dateValue(new Date()), time: '00:00'});
+  const [end, setEnd] = useState({date: dateValue(new Date()), time: '23:59'});
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loadingBank, setLoadingBank] = useState(false);
   const [loadingRevisions, setLoadingRevisions] = useState(false);
@@ -119,10 +118,10 @@ export function ExportDialog({closing = false, catalog, currentBankId, onClose}:
   }, [scope, manifest]);
 
   const range = useMemo(() => {
-    const start = localIso(startDate, startTime);
-    const end = localIso(endDate, endTime, true);
-    return start && end && start <= end ? {start, end} : null;
-  }, [startDate, startTime, endDate, endTime]);
+    const from = localIso(start.date, start.time);
+    const through = localIso(end.date, end.time, true);
+    return from && through && from <= through ? {start: from, end: through} : null;
+  }, [start, end]);
 
   const rangeQuestions = useMemo(() => {
     if (!range) return [];
@@ -148,10 +147,8 @@ export function ExportDialog({closing = false, catalog, currentBankId, onClose}:
 
   function quickRange(days: number) {
     const today = dateValue(new Date());
-    setStartDate(shiftDate(today, 1 - days));
-    setStartTime('00:00');
-    setEndDate(today);
-    setEndTime('23:59');
+    setStart({date: shiftDate(today, 1 - days), time: '00:00'});
+    setEnd({date: today, time: '23:59'});
     chooseScope('range');
     setError('');
   }
@@ -198,8 +195,9 @@ export function ExportDialog({closing = false, catalog, currentBankId, onClose}:
   }}>
     <section className="export-sheet" role="dialog" aria-modal="true" aria-label="导出题目">
       <header className="export-head">
-        <div>
-          <p className="eyebrow"><FileText size={15}/> 导出题目</p>
+        <div className="export-head-icon" aria-hidden="true"><FileText size={22}/></div>
+        <div className="export-head-copy">
+          <p className="eyebrow">导出题目</p>
           <h2>导出云端题库</h2>
           <p className="muted">只导出题目、选项、答案和解析。Word 打印格式需要当前账号的 Word 导出权限。</p>
         </div>
@@ -207,16 +205,21 @@ export function ExportDialog({closing = false, catalog, currentBankId, onClose}:
       </header>
 
       <div className="export-body">
-        <label className="export-field">题库
-          <select value={bankId} onChange={event => { setBankId(event.target.value); setDone(null); setError(''); }} disabled={busy}>
-            {catalog.map(bank => <option key={bank.bank_id} value={bank.bank_id}>{bank.name} · {bank.question_count.toLocaleString()} 题</option>)}
-          </select>
-        </label>
+        <div className="export-selection">
+          <label className="export-field">题库
+            <span className="export-select-wrap">
+              <select value={bankId} onChange={event => { setBankId(event.target.value); setDone(null); setError(''); }} disabled={busy}>
+                {catalog.map(bank => <option key={bank.bank_id} value={bank.bank_id}>{bank.name} · {bank.question_count.toLocaleString()} 题</option>)}
+              </select>
+              <ChevronDown aria-hidden="true"/>
+            </span>
+          </label>
 
-        <div className="export-field">
-          <span>导出范围</span>
-          <div className="export-scopes" role="group" aria-label="导出范围">
-            {SCOPES.map(item => <button key={item.value} type="button" className={scope === item.value ? 'active' : ''} disabled={busy} onClick={() => chooseScope(item.value)}>{item.label}</button>)}
+          <div className="export-field">
+            <span>导出范围</span>
+            <div className="export-scopes" role="group" aria-label="导出范围">
+              {SCOPES.map(item => <button key={item.value} type="button" className={scope === item.value ? 'active' : ''} disabled={busy} onClick={() => chooseScope(item.value)}>{item.label}</button>)}
+            </div>
           </div>
         </div>
 
@@ -227,10 +230,10 @@ export function ExportDialog({closing = false, catalog, currentBankId, onClose}:
 
         {scope === 'range' && <div className="export-range">
           <div className="export-range-toolbar"><span>按录入时间</span><div><button type="button" disabled={busy} onClick={() => quickRange(1)}>今天</button><button type="button" disabled={busy} onClick={() => quickRange(7)}>近 7 天</button><button type="button" disabled={busy} onClick={() => quickRange(30)}>近 30 天</button></div></div>
-          <div className="export-date-row">
-            <label><span className="export-date-caption">开始</span><input type="date" value={startDate} disabled={busy} onChange={event => setStartDate(event.target.value)}/><input type="time" value={startTime} disabled={busy} onChange={event => setStartTime(event.target.value)}/></label>
-            <span>至</span>
-            <label><span className="export-date-caption">结束</span><input type="date" value={endDate} disabled={busy} onChange={event => setEndDate(event.target.value)}/><input type="time" value={endTime} disabled={busy} onChange={event => setEndTime(event.target.value)}/></label>
+          <div className="export-date-fields">
+            <DateTimePicker label="开始" value={start} disabled={busy} onChange={setStart}/>
+            <ArrowRight className="export-range-arrow" aria-hidden="true"/>
+            <DateTimePicker label="结束" value={end} disabled={busy} onChange={setEnd}/>
           </div>
           <div className="export-summary"><strong>{loadingBank ? '—' : rangeQuestions.length.toLocaleString()}<span>题</span></strong><p>当前时间范围内可导出题目；没有录入时间的题目不计入</p></div>
         </div>}
