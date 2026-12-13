@@ -215,8 +215,7 @@ export function AdminPanel({closing = false, access, catalog, onClose, onChanged
             <div className="admin-section-title"><h3>待审批申请</h3><span>{applications.length}</span></div>
             {loading ? <p className="muted">正在读取…</p> : applications.length === 0 ? <p className="admin-empty">暂无待审批申请。</p> : applications.map(application => <article className="admin-row" key={application.id}>
               <div>
-                <b>{application.real_name} · {application.phone}</b>
-                <span>{application.nickname || '未填写昵称'}</span>
+                <b>{application.real_name} · {application.phone}</b>{application.nickname && <span className="admin-nickname">{application.nickname}</span>}
                 <p><strong>申请：</strong>{application.bank_ids.map(nameOf).join('、') || '仅 Word 导出'}{application.permissions?.includes('export') ? `${application.bank_ids.length ? '、' : ''}Word 导出` : ''}</p>
                 <p className="admin-identity">{application.identity_description}</p>
                 <small>{new Date(application.created_at).toLocaleString()}{application.password_reset ? ' · 密码重置后重新申请' : ''}{application.password_reset_required ? ' · 尚未完成密码重置' : ''}</small>
@@ -232,8 +231,7 @@ export function AdminPanel({closing = false, access, catalog, onClose, onChanged
             <div className="admin-section-title"><h3>已授权账号</h3><span>{approved.length}</span></div>
             {approved.length === 0 ? <p className="admin-empty">还没有已授权账号。</p> : approved.map(account => <article className="admin-row" key={account.id}>
               <div>
-                <b>{account.real_name} · {account.phone}</b>
-                <span>{account.nickname || '未填写昵称'}</span>
+                <b>{account.real_name} · {account.phone}</b>{account.nickname && <span className="admin-nickname">{account.nickname}</span>}
                 <p>{Object.keys(account.grants || {}).filter(id => (account.grants[id] || []).includes('upload')).map(nameOf).join('、') || '无题库权限'}{(account.permissions || []).includes('export') ? ' · Word 导出' : ''}</p>
               </div>
               <div className="admin-row-actions">
@@ -246,7 +244,7 @@ export function AdminPanel({closing = false, access, catalog, onClose, onChanged
               <div className="admin-section-title pending-title"><h3>待授权或已拒绝</h3><span>{pendingAccounts.length}</span></div>
               {pendingAccounts.map(account => <article className="admin-row muted-row" key={account.id}>
                 <div>
-                  <b>{account.real_name} · {account.phone}</b>
+                  <b>{account.real_name} · {account.phone}</b>{account.nickname && <span className="admin-nickname">{account.nickname}</span>}
                   <span>{account.status === 'password_reset_required' ? '等待用户重置密码' : account.status === 'rejected' ? '申请未通过' : '等待审批'}</span>
                 </div>
                 <div className="admin-row-actions">

@@ -522,6 +522,10 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .admin-row > div:first-child { min-width: 0; }
 .admin-row b { font-size: 13px; }
 .admin-row span { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+.admin-row .admin-nickname {
+  display: inline-block; margin: 0 0 0 7px; color: var(--muted);
+  font-size: 11px; font-weight: 400; vertical-align: baseline;
+}
 .admin-row p { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--ink-soft); }
 .admin-row p.admin-identity { color: var(--muted); }
 .admin-row small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 6px; }
