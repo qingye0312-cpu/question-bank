@@ -42,9 +42,13 @@ test('web export builds valid DOCX and XLSX package structures', () => {
   const docx = unzipSync(buildDocx('导出测试库', [question], 'docx'));
   assert.ok(docx['[Content_Types].xml']);
   assert.ok(docx['word/document.xml']);
-  assert.ok(docx['word/styles.xml']);
-  assert.match(strFromU8(docx['word/document.xml']), /导出测试题干/);
-  assert.match(strFromU8(docx['word/document.xml']), /选项甲/);
+  const documentXml = strFromU8(docx['word/document.xml']);
+  assert.match(documentXml, /【单选题】/);
+  assert.match(documentXml, /导出测试题干/);
+  assert.match(documentXml, /A\.选项甲/);
+  assert.match(documentXml, /答案：A/);
+  assert.match(documentXml, /答案解析：导出解析文字/);
+  assert.match(documentXml, /Times New Roman/);
   const xlsx = unzipSync(buildXlsx('导出测试库', [question, second]));
   assert.ok(xlsx['[Content_Types].xml']);
   assert.ok(xlsx['xl/workbook.xml']);

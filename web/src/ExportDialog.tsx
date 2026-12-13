@@ -179,7 +179,7 @@ export function ExportDialog({closing = false, catalog, currentBankId, onClose}:
       else if (format === 'jsonl') text = buildJsonl(questionsToExport);
       else bytes = buildDocx(manifest.name, questionsToExport, format);
       const filename = resultFileName(manifest.name, questionsToExport.length, format,
-        scope === 'all' ? '全部' : scope === 'range' ? '按时间' : '按修订');
+        scope === 'all' ? '全部导出' : scope === 'range' ? '部分导出' : `修订${selectedRevisions.join('-')}`);
       if (format === 'jsonl' && text !== null) downloadText(text, filename);
       else if (bytes) downloadBytes(bytes, filename, format.startsWith('docx') ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/zip');
       setDone({filename, count: questionsToExport.length});

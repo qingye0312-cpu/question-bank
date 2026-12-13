@@ -77,80 +77,144 @@ function fields(question: Question): string[] {
   ];
 }
 
-function questionMetadataRow(question: Question): [string, string] {
-  return ['记录元数据', questionRecord(question)];
+function textRun(text: string, bold = false): string {
+  const lines = text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line, index) => `${index ? '<w:br/>' : ''}<w:t xml:space="preserve">${safeXml(line)}</w:t>`)
+    .join('');
+  return `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman"/><w:sz w:val="24"/>${bold ? '<w:b/>' : ''}</w:rPr>${lines}</w:r>`;
 }
 
-function docxParagraph(text: string, bold = false): string {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  const runs = lines.map((line, index) => `${index ? '<w:br/>' : ''}<w:t xml:space="preserve">${safeXml(line)}</w:t>`).join('');
-  return `<w:p><w:r>${bold ? '<w:rPr><w:b/></w:rPr>' : ''}${runs}</w:r></w:p>`;
+function textParagraph(text: string, bold = false): string {
+  return `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${textRun(text, bold)}</w:p>`;
 }
 
-function docxCell(text: string, bold = false): string {
-  return `<w:tc>${docxParagraph(text, bold)}</w:tc>`;
+function printParagraph(text: string): string {
+  return `<w:p><w:pPr><w:spacing w:after="160"/></w:pPr><w:r><w:t xml:space="preserve">${safeXml(text).replace(/\n/g, '</w:t><w:br/><w:t xml:space="preserve">')}</w:t></w:r></w:p>`;
 }
 
-function docxTable(rows: [string, string][]): string {
-  const content = rows.map(([key, value]) => `<w:tr>${docxCell(key, true)}${docxCell(value, false)}</w:tr>`).join('');
-  return `<w:tbl><w:tblPr><w:tblW w:w="9600" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="1800"/><w:gridCol w:w="7800"/></w:tblGrid>${content}</w:tbl><w:p/>`;
+function minimalDocx(body: string, top: number, bottom: number, left: number, right: number): Uint8Array {
+  const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="${top}" w:right="${right}" w:bottom="${bottom}" w:left="${left}"/></w:sectPr></w:body></w:document>`;
+  return zipSync({
+    '[Content_Types].xml': strToU8('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'),
+    '_rels/.rels': strToU8('<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
+    'word/document.xml': strToU8(document),
+  }, {level: 6});
 }
 
-function printAnswer(question: Question): string {
-  if (question.type === 'programming') return '尚未确定';
-  if (typeof question.answer === 'boolean') return question.answer ? '正确' : '错误';
-  if (Array.isArray(question.answer) && question.answer.length) return question.answer.join('、');
-  return '尚未确定';
+function recommendedAnswer(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'boolean') return value ? '正确' : '错误';
+  if (Array.isArray(value)) {
+    const items = value.filter((item): item is string => typeof item === 'string');
+    return items.length ? items.join('，') : null;
+  }
+  if (typeof value === 'string') return value.trim() || null;
+  if (typeof value === 'number') return String(value);
+  return null;
 }
 
-function buildPrintBody(name: string, questions: Question[], mode: 'docx-study' | 'docx-exam' | 'docx-answers'): string {
-  const label = mode === 'docx-exam' ? '试卷' : mode === 'docx-answers' ? '参考答案' : '学习资料';
-  let body = docxParagraph(`${name} · ${label}`);
-  questions.forEach((question, index) => {
-    if (mode !== 'docx-answers') {
-      body += docxParagraph(`${index + 1}. ${question.stem}`);
-      for (const option of question.options) body += docxParagraph(`${option.key}. ${option.content}`);
+const AUDIT_PREFIXES = ['核对答案：', '答案核对：', '复核状态：', '复核结果：', '核对状态：', '审核状态：', '审校状态：', '核验状态：', '答案状态：'];
+const REFERENCE_HEADINGS = ['官方核对依据', '官方核验依据', '官方核查依据', '官方依据', '官方资料', '官方参考', '核对依据', '核验依据', '资料依据', '参考资料', '参考来源', '参考链接', '资料来源', '来源链接', '引用来源', '引用依据', '引用链接', '固定资料版本', 'OpenHarmony固定资料版本', 'Official evidence', 'References', 'Sources'];
+
+function isAuditPrefix(line: string): boolean {
+  return AUDIT_PREFIXES.some(prefix => line.startsWith(prefix));
+}
+
+function isReferenceHeading(line: string): boolean {
+  const heading = line.trim().replace(/[\s：:。.]+$/g, '').trim();
+  return REFERENCE_HEADINGS.some(value => heading.toLowerCase() === value.toLowerCase());
+}
+
+function isReferenceLine(line: string): boolean {
+  const containsUrl = line.includes('http://') || line.includes('https://');
+  return (containsUrl && ['简介：', '组件导航', '官方核对依据：', '官方核验依据：', '官方核查依据：', '华为开发者官方资料：', '官方资料：', '参考资料：', '参考来源：', '资料来源：', '来源：', '链接：'].some(prefix => line.startsWith(prefix)))
+    || line.startsWith('OpenHarmony固定资料版本');
+}
+
+function stripExportLinks(line: string): string {
+  return line
+    .replace(/!?\[[^\]]*\]\(\s*https?:\/\/[^)]+\)/g, '')
+    .replace(/https?:\/\/[^\s)\]>]+/g, '');
+}
+
+function cleanExportExplanation(value: string): string | null {
+  const normalized = value
+    .replace(/&#x20;|&#X20;|&#xA0;|&#xa0;|&#XA0;|&#160;|&nbsp;/g, ' ')
+    .replace(/\\\r\n|\\\n/g, '\n')
+    .replace(/\u00a0|\u3000/g, ' ')
+    .replace(/\r/g, '\n');
+  const result: string[] = [];
+  let inReferences = false;
+  for (const rawLine of normalized.split('\n')) {
+    let line = rawLine.trim().replace(/\\+$/g, '').trim();
+    if (!line) continue;
+    if (isReferenceHeading(line)) inReferences = true;
+    if (inReferences) continue;
+    for (;;) {
+      if (line.startsWith('答案解析：')) line = line.slice(5).trim();
+      else if (line.startsWith('解析：')) line = line.slice(3).trim();
+      else if (isAuditPrefix(line)) {
+        const index = line.indexOf('解析：');
+        line = index >= 0 ? line.slice(index + 3).trim() : '';
+      } else break;
+      if (!line) break;
     }
-    if (mode === 'docx-exam') {
-      body += docxParagraph('作答：________________');
-    } else {
-      body += docxParagraph(`${mode === 'docx-answers' ? `${index + 1}. ` : ''}答案：${printAnswer(question)}${question.status !== 'verified' ? '（待核实）' : ''}`);
-      if (mode === 'docx-study' && question.explanation) body += docxParagraph(`解析：${question.explanation}`);
+    if (!line || isAuditPrefix(line)) continue;
+    if (isReferenceHeading(line)) { inReferences = true; continue; }
+    if (line.includes('题源文字答案') || line.includes('未发现相反依据') || line.includes('复核状态')) continue;
+    if (isReferenceLine(line)) continue;
+    const cleaned = stripExportLinks(line).trim().replace(/^[\s：:、；;\-]+|[\s：:、；;\-]+$/g, '');
+    if (cleaned) result.push(cleaned);
+  }
+  return result.length ? result.join('\n') : null;
+}
+
+function kindLabel(kind: unknown): string {
+  return kind === 'single' ? '单选题' : kind === 'multiple' ? '多选题' : kind === 'true_false' ? '判断题' : kind === 'programming' ? '编程题' : '题目';
+}
+
+function recommendedDocx(questions: Question[]): Uint8Array {
+  let body = '';
+  questions.forEach((question, index) => {
+    body += `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${textRun(`${index + 1}.`, false)}${textRun(`【${kindLabel(question.type)}】`, true)}${textRun(String(question.stem ?? ''), false)}</w:p>`;
+    if (question.type === 'single' || question.type === 'multiple') {
+      for (const option of question.options) body += textParagraph(`${option.key}.${option.content}`, false);
+    }
+    const answer = recommendedAnswer(question.answer);
+    if (answer) body += textParagraph(`答案：${answer}`, false);
+    const explanation = cleanExportExplanation(String(question.explanation ?? ''));
+    if (explanation) body += textParagraph(`答案解析：${explanation}`, false);
+    if (index + 1 < questions.length) body += '<w:p/>';
+  });
+  return minimalDocx(body, 1440, 1440, 1800, 1800);
+}
+
+function printDocx(name: string, questions: Question[], mode: 'docx-study' | 'docx-exam' | 'docx-answers'): Uint8Array {
+  const label = mode === 'docx-exam' ? '试卷' : mode === 'docx-answers' ? '参考答案' : '学习资料';
+  let body = printParagraph(`${name} · ${label}`);
+  questions.forEach((question, index) => {
+    const answer = typeof question.answer === 'boolean'
+      ? question.answer ? '正确' : '错误'
+      : Array.isArray(question.answer) ? question.answer.filter((item): item is string => typeof item === 'string').join('、') : '尚未确定';
+    if (mode !== 'docx-answers') {
+      body += printParagraph(`${index + 1}. ${question.stem}`);
+      for (const option of question.options) body += printParagraph(`${option.key}. ${option.content}`);
+    }
+    if (mode === 'docx-exam') body += printParagraph('作答：________________');
+    else {
+      body += printParagraph(`${mode === 'docx-answers' ? `${index + 1}. ` : ''}答案：${answer}${question.status !== 'verified' ? '（待核实）' : ''}`);
+      if (mode === 'docx-study' && question.explanation) body += printParagraph(`解析：${question.explanation}`);
     }
   });
-  return body;
-}
-
-function docxDocument(body: string): Uint8Array {
-  const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`;
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="宋体"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`;
-  return zipSync({
-    '[Content_Types].xml': strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`),
-    '_rels/.rels': strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`),
-    'word/document.xml': strToU8(document),
-    'word/styles.xml': strToU8(styles),
-    'word/_rels/document.xml.rels': strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
-  }, {level: 6});
+  return minimalDocx(body, 1000, 1000, 1000, 1000);
 }
 
 export function buildDocx(name: string, questions: Question[], format: ExportFormat): Uint8Array {
   if (!questions.length) throw new Error('当前范围没有可导出的题目');
-  if (format === 'docx-study' || format === 'docx-exam' || format === 'docx-answers') {
-    return docxDocument(buildPrintBody(name, questions, format));
-  }
-  let body = docxParagraph(name, true);
-  body += docxTable([['模板版本', '1.0'], ['默认题库', name]]);
-  for (const question of questions) {
-    const rows: [string, string][] = FIELD_HEADERS.map((header, index) => [header, fields(question)[index] || '']);
-    rows.push(questionMetadataRow(question));
-    body += docxTable(rows);
-  }
-  return docxDocument(body);
+  if (format === 'docx-study' || format === 'docx-exam' || format === 'docx-answers') return printDocx(name, questions, format);
+  return recommendedDocx(questions);
 }
 
 function xlsxCell(reference: string, value: string): string {
