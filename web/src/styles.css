@@ -499,7 +499,7 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .admin-row p { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--ink-soft); }
 .admin-row p.admin-identity { color: var(--muted); }
 .admin-row small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 6px; }
-.admin-row-actions { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.admin-row-actions { display: flex; flex-direction: row; align-items: center; flex-wrap: nowrap; gap: 6px; flex-shrink: 0; }
 .admin-row-actions button { border: 1px solid var(--line-strong); background: transparent; color: var(--ink-soft); border-radius: 3px; padding: 6px 10px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .admin-row-actions button:hover { border-color: var(--pine); color: var(--pine); }
 .admin-row-actions .danger-text:hover { border-color: var(--danger); color: var(--danger); }
