@@ -40,6 +40,8 @@ test('the web detail has no copy action and intake reuses desktop validation', (
   assert.doesNotMatch(app, /复制题目与答案|copyQuestion/);
   const intake = read('web/src/IntakeDialog.tsx');
   assert.match(intake, /parseModelReply/);
+  assert.match(intake, /MODEL_PROMPT/);
+  assert.match(intake, /复制提示词/);
   const upload = read('web/src/intake-upload.ts');
   assert.match(upload, /qbank-confirmed-upload-1/);
   assert.match(upload, /qbank-upload-1/);

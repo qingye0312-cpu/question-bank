@@ -10,7 +10,7 @@
 
 - 云端正式题库的目录、切换、搜索、题目详情、答案与解析；首次打开下载正式快照，之后复用本机准备缓存。
 - 手机号登录、注册、密码重置；登录续期凭证只保存在本机，退出登录后失效。
-- 登录后粘贴大模型单题 JSON，复用桌面端 `parseModelReply` 和标准题目校验，预览后直接提交到有上传权限的云端题库。
+- 登录后粘贴大模型单题 JSON，复用桌面端 `parseModelReply` 和标准题目校验，预览后直接提交到有上传权限的云端题库；录题窗口提供「复制提示词」和可展开的完整提示词。
 - 查看自己的题库上传权限、Word 导出权限和待审批申请，并申请更多权限。
 - 具备 `maintainer:manage` 的账号可以直接审批维护者申请、分配题库上传和 Word 导出权限、撤销账号、发放一次性密码重置码。
 
@@ -59,6 +59,7 @@ curl -sk -X OPTIONS https://qbank.acharrystar.top:8013/v1/auth/password-login \
 
 - `src/`：页面、登录与权限管理、网页云同步、单题 JSON 校验上传、样式。
 - `desktop/shared/`：题目校验、压缩快照和答案展示，与桌面端共用 canonical source。
+- `templates/大模型拍照识题_单题输出提示词_v1_草案.txt`：模型提示词 canonical source；由 `node scripts/sync-client-assets.mjs` 生成到 `desktop/src/generated/client-assets.ts`，网页端直接复用。
 - `miniprogram/miniprogram/core/search.ts`：纯搜索索引与摘录逻辑，与小程序共用。
 - `cloud/qbank-auth/`：会话、权限和管理接口。
 

@@ -1,7 +1,8 @@
 import {useMemo, useState} from 'react';
-import {CheckCircle2, FilePlus2, X} from 'lucide-react';
+import {Check, CheckCircle2, Copy, FilePlus2, X} from 'lucide-react';
 import type {CloudManifest} from '../../desktop/shared/sync';
 import {parseModelReply, type ModelReply} from '../../desktop/shared/intake';
+import {MODEL_PROMPT} from '../../desktop/src/generated/client-assets';
 import {typeNames} from '../../miniprogram/miniprogram/core/search';
 import {ApiError, request} from './api';
 import {buildConfirmedUpload} from './intake-upload';
@@ -50,6 +51,7 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
   const [busy, setBusy] = useState<'parse' | 'upload' | ''>('');
   const [message, setMessage] = useState('');
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [promptCopied, setPromptCopied] = useState(false);
 
   const bank = banks.find(item => item.bank_id === bankId);
 
@@ -76,6 +78,36 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
       setBusy('');
+    }
+  }
+
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(MODEL_PROMPT);
+      setPromptCopied(true);
+      window.setTimeout(() => setPromptCopied(false), 1800);
+    } catch {
+      // Safari may deny the Clipboard API in embedded webviews. Fall back to
+      // the selection copy command, still triggered by the user's click.
+      const area = document.createElement('textarea');
+      area.value = MODEL_PROMPT;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } finally {
+        area.remove();
+      }
+      if (copied) {
+        setPromptCopied(true);
+        window.setTimeout(() => setPromptCopied(false), 1800);
+      } else {
+        setMessage('浏览器未允许访问剪贴板；请展开「查看提示词」手动复制。');
+      }
     }
   }
 
@@ -142,9 +174,20 @@ export function IntakeDialog({access, catalog, currentBankId, onClose, onUploade
           </select>
         </label>
 
-        <label className="intake-json">模型返回的 JSON
+        <div className="intake-json">
+          <div className="intake-json-head">
+            <span>模型返回的 JSON</span>
+            <button className="intake-copy-prompt" type="button" disabled={!!busy} onClick={() => void copyPrompt()}>
+              {promptCopied ? <Check size={14}/> : <Copy size={14}/>}{promptCopied ? '已复制提示词' : '复制提示词'}
+            </button>
+          </div>
           <textarea value={text} onChange={event => { setText(event.target.value); setReceipt(null); setMessage(''); if (parsedFrom !== event.target.value) setReply(null); }} rows={9} spellCheck={false} disabled={!!busy} placeholder={'粘贴单题 JSON，支持带 ```json 代码块。\n\n格式：format / type / stem / options / answer / answer_origin / explanation / model / warnings'}/>
-        </label>
+        </div>
+
+        <details className="intake-format">
+          <summary>查看提示词（发给大模型）</summary>
+          <pre className="intake-prompt-text">{MODEL_PROMPT}</pre>
+        </details>
 
         <details className="intake-format">
           <summary>查看最小示例</summary>
