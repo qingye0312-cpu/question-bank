@@ -6,6 +6,7 @@ const {sign,verify}=require('./auth.cjs');
 const {decodeUpload,jsonBody,receipt}=require('./submission.cjs');
 const {createAccessRegistry}=require('./access.cjs');
 const {DUMMY_HASH,hashPassword,validatePassword,verifyPassword}=require('./password.cjs');
+const webGate=require('./web-gate.cjs');
 
 function createHandler({ env = () => process.env, store, parseDelta, parseModelReply, validateStandardQuestion, clock = Date.now }) {
   const workflow = require('./workflow.cjs').createWorkflow({store,validateStandardQuestion,clock,
@@ -36,7 +37,7 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
   }
   return async function mainHandler(event) {
     const responseHeaders = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff' };
+      'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow, noarchive' };
     const respond = (statusCode, value) => ({ statusCode, headers: responseHeaders, body: JSON.stringify(value) });
     try {
       const config = await workflow.resolve(loadConfig(env()));
@@ -49,14 +50,40 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
       const method = event.httpMethod, path = event.path;
       if (method === 'OPTIONS') {
         responseHeaders['access-control-allow-methods'] = 'GET, POST, OPTIONS';
-        responseHeaders['access-control-allow-headers'] = 'content-type, authorization';
+        responseHeaders['access-control-allow-headers'] = 'content-type, authorization, x-qbank-read-token';
         return respond(204, null);
       }
       if (method === 'GET' && path === '/health') return respond(200, {
         service: 'qbank-auth', version: VERSION, auth_configured: authConfigured(config),
         auth_checks: authChecks(config),
-        uploads_enabled: config.uploadsEnabled, sync_enabled: config.syncEnabled, capabilities:['confirmed-upload-v1','question-bank-file-v1','operations-file-v2','cloud-file-gzip-base64-v1','recorded-at-v1','merge-v1','cloud-bank-promotion-v1','session-upload-v1','maintainer-approval-v1','certificate-import-v1','password-maintainer-v1','global-export-permission-v1'], limits: LIMITS,
+        uploads_enabled: config.uploadsEnabled, sync_enabled: config.syncEnabled, capabilities:['confirmed-upload-v1','question-bank-file-v1','operations-file-v2','cloud-file-gzip-base64-v1','recorded-at-v1','merge-v1','cloud-bank-promotion-v1','session-upload-v1','maintainer-approval-v1','certificate-import-v1','password-maintainer-v1','global-export-permission-v1','web-encrypted-read-v1'], limits: LIMITS,
       });
+      const client = String(headers['x-forwarded-for'] || headers['x-client-address'] || 'unknown').split(',')[0].trim().slice(0,100);
+      const webChallengeRoute = method==='GET' && path==='/v1/web/challenge';
+      const webGrantRoute = method==='POST' && path==='/v1/web/grant';
+      const webQuestionMatch = method==='GET' && /^\/v1\/web\/banks\/([0-9a-f-]{36})\/question-file$/.exec(path||'');
+      if(path==='/v1/catalog') throttle(`read:catalog:${client}`,120);
+      if(/^\/v1\/banks\/[0-9a-f-]{36}\/manifest$/.test(path||'')) throttle(`read:manifest:${client}`,60);
+      if(/^\/v1\/banks\/[0-9a-f-]{36}\/question-file$/.test(path||'')) throttle(`read:question:${client}`,20);
+      if(webChallengeRoute) throttle(`web:challenge:${client}`,60);
+      if(webGrantRoute) throttle(`web:grant:${client}`,60);
+      if(webQuestionMatch) throttle(`web:question:${client}`,30);
+      if(webChallengeRoute){
+        const secret=webGate.secretOf(config);
+        return respond(200,webGate.challenge(secret,clock()));
+      }
+      if(webGrantRoute){
+        if (headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') fail(415, 'JSON_REQUIRED', '请使用 application/json');
+        const secret=webGate.secretOf(config);
+        return respond(200,webGate.grant(secret,jsonBody(event,4096),clock()));
+      }
+      if(webQuestionMatch){
+        const secret=webGate.secretOf(config);
+        webGate.readToken(secret,headers['x-qbank-read-token'],clock());
+        const plain=await workflow.read('GET',`/v1/banks/${webQuestionMatch[1]}/question-file`,config);
+        if(plain===undefined)fail(404,'NOT_FOUND','题库不存在');
+        return respond(200,webGate.encrypt(secret,headers['x-qbank-read-token'],webQuestionMatch[1],plain));
+      }
       const operationsFileRoute = method==='GET' && /^\/v1\/banks\/[0-9a-f-]{36}\/operations-file$/.test(path||'');
       const publicResult = await workflow.read(method,path,config);
       if(publicResult !== undefined && !operationsFileRoute)return respond(200,publicResult);

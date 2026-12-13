@@ -27,6 +27,7 @@ const savedBank = new URLSearchParams(window.location.search).get('bank') || '';
 type Dialog = 'auth' | 'account' | 'admin' | 'intake' | 'export';
 
 const stageLabels: Record<LoadStage, string> = {
+  verify: '正在验证浏览器',
   cache: '正在读取本地缓存',
   download: '正在下载云端题库',
   index: '正在建立搜索索引',
@@ -254,6 +255,41 @@ export default function App() {
   }, [notice]);
 
   useEffect(() => {
+    const isProtected = (target: EventTarget | null) => target instanceof Element && !!target.closest('.question, .result-list');
+    const selectionProtected = () => {
+      const node = window.getSelection()?.anchorNode;
+      if (!node) return false;
+      const element = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
+      return !!element?.closest('.question, .result-list');
+    };
+    const blockCopy = (event: ClipboardEvent) => {
+      if (!isProtected(event.target) && !selectionProtected()) return;
+      event.preventDefault();
+      setNotice('题目内容受保护，禁止复制或批量抓取');
+    };
+    const blockContext = (event: MouseEvent) => {
+      if (!isProtected(event.target)) return;
+      event.preventDefault();
+    };
+    const blockKeys = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || !['c', 's', 'p', 'u'].includes(event.key.toLowerCase())) return;
+      if (!isProtected(event.target) && !selectionProtected()) return;
+      event.preventDefault();
+      setNotice('题目内容受保护，禁止复制、保存或打印');
+    };
+    document.addEventListener('copy', blockCopy);
+    document.addEventListener('cut', blockCopy);
+    document.addEventListener('contextmenu', blockContext);
+    document.addEventListener('keydown', blockKeys);
+    return () => {
+      document.removeEventListener('copy', blockCopy);
+      document.removeEventListener('cut', blockCopy);
+      document.removeEventListener('contextmenu', blockContext);
+      document.removeEventListener('keydown', blockKeys);
+    };
+  }, []);
+
+  useEffect(() => {
     if (selected !== null) detail.current?.scrollTo({top: 0});
   }, [selected]);
 
@@ -403,6 +439,7 @@ export default function App() {
             <span className="detail-spacer"/>
           </div>
           <article className="question" key={question.question_id}>
+            <span className="question-watermark" aria-hidden="true">{accountLabel || '访客'} · 禁止抓取</span>
             <header className="question-head">
               <p className="question-kicker">{questionBank?.name}{question.chapter ? ` / ${question.chapter}` : ''}</p>
               <h1><Highlight text={question.stem} terms={terms}/></h1>

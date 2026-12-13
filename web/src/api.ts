@@ -16,12 +16,13 @@ type RequestOptions = {
   method?: 'GET' | 'POST';
   body?: unknown;
   token?: string | null;
+  headers?: Record<string, string>;
   timeoutMs?: number;
 };
 
 /** One JSON request against qbank-auth. Error messages come from the service. */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const {method = 'GET', body, token, timeoutMs = 30_000} = options;
+  const {method = 'GET', body, token, headers: extraHeaders, timeoutMs = 30_000} = options;
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
@@ -31,6 +32,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       headers: {
         ...(body === undefined ? {} : {'content-type': 'application/json'}),
         ...(token ? {authorization: `Bearer ${token}`} : {}),
+        ...(extraHeaders || {}),
       },
       ...(body === undefined ? {} : {body: JSON.stringify(body)}),
       cache: 'no-store',

@@ -11,7 +11,7 @@ const sourcePackage = JSON.parse(await fs.readFile(path.join(source, 'package.js
 const version = sourcePackage.version;
 if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) throw new Error(`无效的自托管服务版本号：${version}`);
 const files = ['service.cjs', 'workflow.cjs', 'operations.cjs', 'codec.cjs', 'catalog.cjs', 'common.cjs', 'access.cjs', 'password.cjs',
-  'config.cjs', 'auth.cjs', 'submission.cjs', 'projection.cjs', 'fs-store.cjs', 'local-server.cjs', 'intake.cjs', 'seed-bank.cjs','repair-bank-status.cjs',
+  'config.cjs', 'auth.cjs', 'submission.cjs', 'web-gate.cjs', 'projection.cjs', 'fs-store.cjs', 'local-server.cjs', 'intake.cjs', 'seed-bank.cjs','repair-bank-status.cjs',
   'quality-repair.cjs','repair-bank-quality.cjs'];
 
 await fs.rm(output, { recursive: true, force: true });

@@ -127,3 +127,23 @@ test('the export button is permission-gated and opens the full browser export fl
   assert.match(css, /\.export-sheet/);
   assert.match(css, /aspect-ratio: 16 \/ 9/);
 });
+
+test('web questions use the proof-of-work gate, encrypted transport and protected cache', () => {
+  const bank = read('web/src/bank.ts');
+  const gate = read('web/src/web-gate.ts');
+  const app = read('web/src/App.tsx');
+  const css = read('web/src/styles.css');
+  assert.match(bank, /fetchEncryptedQuestionFile/);
+  assert.match(bank, /qbank-web-v2/);
+  assert.match(bank, /AES-GCM/);
+  assert.match(bank, /ciphertext/);
+  assert.match(gate, /\/v1\/web\/challenge/);
+  assert.match(gate, /\/v1\/web\/grant/);
+  assert.match(gate, /\/v1\/web\/banks\//);
+  assert.match(gate, /x-qbank-read-token/);
+  assert.match(gate, /crypto\.subtle\.decrypt/);
+  assert.match(app, /question-watermark/);
+  assert.match(app, /禁止复制或批量抓取/);
+  assert.match(css, /\.question-watermark/);
+  assert.match(css, /user-select: none/);
+});

@@ -273,7 +273,9 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .icon-button:hover { border-color: var(--pine); color: var(--pine); }
 .back-button { display: none; border: 0; background: transparent; color: var(--pine); align-items: center; gap: 4px; padding: 4px 0; font-size: 13px; }
 
-.question { max-width: 820px; margin: 0 auto; padding: 38px 34px 90px; animation: content-in .18s ease-out both; }
+.question { position: relative; max-width: 820px; margin: 0 auto; padding: 38px 34px 90px; animation: content-in .18s ease-out both; }
+.question, .result-list { -webkit-user-select: none; user-select: none; }
+.question-watermark { position: absolute; inset: 0; display: grid; place-items: center; transform: rotate(-24deg); color: var(--pine); opacity: .045; font-family: var(--serif); font-size: clamp(26px, 4vw, 58px); font-weight: 700; letter-spacing: .18em; white-space: nowrap; pointer-events: none; user-select: none; }
 .question-head { margin-bottom: 26px; }
 .question-kicker {
   font-size: 11px; letter-spacing: .06em; color: var(--muted); margin: 0 0 14px;

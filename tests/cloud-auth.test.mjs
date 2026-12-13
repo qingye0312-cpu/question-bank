@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash, createDecipheriv } from 'node:crypto';
 import { parseDelta, validateStandardQuestion, parseModelReply, sha256 } from '../desktop/shared/intake.ts';
 import { encodeUpload } from '../tools/encode-upload.mjs';
 
 const require = createRequire(import.meta.url);
 const { createHandler, LIMITS } = require('../cloud/qbank-auth/service.cjs');
+const webGate = require('../cloud/qbank-auth/web-gate.cjs');
 const fixture = fs.readFileSync(new URL('./fixtures/intake/mobile-delta.json', import.meta.url), 'utf8');
 const packet = JSON.parse(fixture);
 const bankId = packet.bank_id;
@@ -32,8 +33,8 @@ function setup() {
     async writeOperations(value) { operationFiles.set(value.bank_id, structuredClone(value)); return true; },
   };
   const handler = createHandler({ env: () => env, store, clock: () => time, parseDelta, validateStandardQuestion, parseModelReply });
-  const call = async (method, path, body, token) => {
-    const response = await handler({ httpMethod: method, path, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const call = async (method, path, body, token, extraHeaders = {}) => {
+    const response = await handler({ httpMethod: method, path, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...extraHeaders }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.statusCode, data: JSON.parse(response.body) };
   };
   const login = async () => (await call('POST', '/v1/auth/desktop', { key })).data.access_token;
@@ -81,4 +82,31 @@ test('disabled version sync cannot accept a submission into a pending queue',asy
  const s=setup(),token=await s.login();s.env.QBANK_SYNC_ENABLED='false';
  const result=await s.call('POST','/v1/uploads',confirmed(),token);
  assert.equal(result.status,503);assert.equal(result.data.error.code,'SYNC_DISABLED');assert.equal(s.records.size,0);
+});
+
+test('web reads require a proof-of-work token and return an AES-GCM envelope', async () => {
+  const s = setup(), login = await s.login();
+  const seed = { ...JSON.parse(packet.payload), question_id: randomUUID(), stem: 'Web encrypted question', status: 'verified' };
+  assert.equal((await s.call('POST', `/v1/banks/${bankId}/seed`, { base_revision: 0, questions: [seed] }, login)).status, 200);
+  const challenge = await s.call('GET', '/v1/web/challenge');
+  assert.equal(challenge.status, 200);
+  assert.ok(challenge.data.challenge && challenge.data.token);
+  let nonce = 0;
+  while (webGate.leadingZeroBits(createHash('sha256').update(`${challenge.data.challenge}:${nonce}`).digest()) < challenge.data.difficulty) nonce += 1;
+  const grant = await s.call('POST', '/v1/web/grant', { challenge: challenge.data.challenge, nonce: String(nonce), token: challenge.data.token });
+  assert.equal(grant.status, 200);
+  assert.ok(grant.data.token);
+  const blocked = await s.call('GET', `/v1/web/banks/${bankId}/question-file`);
+  assert.equal(blocked.status, 403);
+  const response = await s.call('GET', `/v1/web/banks/${bankId}/question-file`, undefined, undefined, {'x-qbank-read-token': grant.data.token});
+  assert.equal(response.status, 200);
+  assert.equal(response.data.format, 'qbank-web-cipher-1');
+  assert.ok(response.data.ciphertext && response.data.iv && response.data.tag);
+  const key = createHash('sha256').update(`qbank-web-cipher-1:${grant.data.token}`).digest();
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(response.data.iv, 'base64url'));
+  decipher.setAAD(Buffer.from(`qbank-web-cipher-1:${bankId}`));
+  decipher.setAuthTag(Buffer.from(response.data.tag, 'base64url'));
+  const plain = Buffer.concat([decipher.update(Buffer.from(response.data.ciphertext, 'base64url')), decipher.final()]);
+  const wrapper = JSON.parse(plain.toString('utf8'));
+  assert.equal(wrapper.format, 'qbank-cloud-file-1');
 });
