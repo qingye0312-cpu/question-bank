@@ -158,3 +158,16 @@ test('the result list loads the next batch automatically near the bottom', () =>
   assert.match(css, /\.load-more-sentinel/);
   assert.doesNotMatch(app, /className="load-more"/);
 });
+
+test('the question body is painted on canvas instead of exposing text nodes', () => {
+  const app = read('web/src/App.tsx');
+  const canvas = read('web/src/CanvasText.tsx');
+  assert.match(app, /CanvasText/);
+  assert.match(app, /canvas-stem/);
+  assert.match(app, /canvas-option/);
+  assert.match(app, /canvas-answer/);
+  assert.match(app, /canvas-explanation/);
+  assert.match(canvas, /getContext\('2d'\)/);
+  assert.match(canvas, /fillText/);
+  assert.match(canvas, /aria-label=\{ariaLabel\}/);
+});

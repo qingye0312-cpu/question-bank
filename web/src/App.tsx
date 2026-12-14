@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertCircle, ArrowLeft, BookOpen, Check, ChevronDown, Download, FilePlus2, Layers, Loader2,
   RefreshCw, Search, ShieldCheck, UserRound, X,
@@ -8,6 +8,7 @@ import {answerPresentation} from '../../desktop/shared/answer-presentation';
 import {displayTime, recordedTime} from '../../desktop/shared/intake';
 import {hasWordExportPermission} from '../../desktop/shared/export-permission';
 import {matchRanges} from '../../desktop/src/search-presentation';
+import {CanvasText, type CanvasTextPart} from './CanvasText';
 import {
   answerText, queryTerms, snippet, typeNames, type Question, type Segment,
 } from '../../miniprogram/miniprogram/core/search';
@@ -41,19 +42,18 @@ function answerOf(question: Question): string {
   return answerText(question);
 }
 
-function Highlight({text, terms}: {text: string; terms: string[]}) {
-  if (!terms.length) return <>{text}</>;
+function textParts(text: string, terms: string[]): CanvasTextPart[] {
   const ranges = matchRanges(text, terms);
-  if (!ranges.length) return <>{text}</>;
-  const nodes: ReactNode[] = [];
+  if (!ranges.length) return [{text}];
+  const parts: CanvasTextPart[] = [];
   let position = 0;
-  ranges.forEach((range, index) => {
-    if (range.start > position) nodes.push(text.slice(position, range.start));
-    nodes.push(<mark key={index} className={`hit hit-${range.termIndex % 6}`}>{text.slice(range.start, range.end)}</mark>);
+  ranges.forEach(range => {
+    if (range.start > position) parts.push({text: text.slice(position, range.start)});
+    parts.push({text: text.slice(range.start, range.end), color: range.termIndex % 6});
     position = range.end;
   });
-  if (position < text.length) nodes.push(text.slice(position));
-  return <>{nodes}</>;
+  if (position < text.length) parts.push({text: text.slice(position)});
+  return parts;
 }
 
 export default function App() {
@@ -458,7 +458,7 @@ export default function App() {
             <span className="question-watermark" aria-hidden="true">{accountLabel || '访客'} · 禁止抓取</span>
             <header className="question-head">
               <p className="question-kicker">{questionBank?.name}{question.chapter ? ` / ${question.chapter}` : ''}</p>
-              <h1><Highlight text={question.stem} terms={terms}/></h1>
+              <h1><CanvasText parts={textParts(question.stem, terms)} className="canvas-stem" ariaLabel="题干"/></h1>
             </header>
 
             {question.options.length > 0 && <div className="options">
@@ -466,7 +466,7 @@ export default function App() {
                 const correct = Array.isArray(question.answer) && question.answer.includes(option.key);
                 return <div key={option.key} className={`option ${showAnswer && correct ? 'correct' : ''}`}>
                   <span className="option-key">{option.key}</span>
-                  <span className="option-text"><Highlight text={option.content} terms={terms}/></span>
+                  <span className="option-text"><CanvasText parts={textParts(option.content, terms)} className="canvas-option" ariaLabel="选项"/></span>
                   {showAnswer && correct && <Check size={17} className="option-check"/>}
                 </div>;
               })}
@@ -477,12 +477,12 @@ export default function App() {
                 <span>参考答案</span>
                 <button type="button" onClick={() => setShowAnswer(value => !value)}>{showAnswer ? '收起' : '显示答案'}</button>
               </div>
-              {showAnswer && <p className="answer-value">{answerOf(question)}</p>}
+              {showAnswer && <div className="answer-value"><CanvasText parts={[{text: answerOf(question)}]} className="canvas-answer" ariaLabel="参考答案"/></div>}
             </section>
 
             {presentation?.body && <section className="explanation">
               <h2>解析</h2>
-              <p><Highlight text={presentation.body} terms={terms}/></p>
+              <CanvasText parts={textParts(presentation.body, terms)} className="canvas-explanation" ariaLabel="答案解析"/>
             </section>}
 
             {presentation?.sources.length ? <section className="sources">

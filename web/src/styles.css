@@ -299,11 +299,17 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .option.correct { background: var(--pine-wash); }
 .option.correct .option-key { border-color: var(--pine); background: var(--pine); color: var(--on-pine); }
 .option-text { overflow-wrap: anywhere; }
+.canvas-text { display: block; width: 100%; font: inherit; line-height: inherit; color: inherit; }
+.canvas-stem { max-width: 100%; }
+.canvas-option { max-width: 100%; }
+.canvas-answer { max-width: 100%; }
+.canvas-explanation { max-width: 100%; color: var(--ink-soft); font-size: 14.5px; line-height: 1.95; }
 .option-check { color: var(--pine); margin-top: 5px; }
 .answer-block { border-left: 3px solid var(--pine); padding: 2px 0 2px 18px; margin: 0 0 30px; }
 .answer-head { display: flex; align-items: center; gap: 16px; font-size: 11px; letter-spacing: .1em; color: var(--muted); }
 .answer-head button { border: 0; background: transparent; color: var(--pine); font-size: 11px; padding: 0; letter-spacing: .04em; }
 .answer-value { font-family: var(--serif); font-size: 25px; font-weight: 700; color: var(--pine-deep); margin: 8px 0 0; letter-spacing: .03em; animation: answer-in .15s ease-out both; }
+.answer-value .canvas-text { margin: 0; }
 .explanation, .sources { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }
 .explanation h2, .sources h2 { font-family: var(--sans); font-size: 11px; letter-spacing: .12em; color: var(--muted); font-weight: 700; margin: 0 0 10px; }
 .explanation p { white-space: pre-wrap; font-size: 14.5px; line-height: 1.95; margin: 0; color: var(--ink-soft); overflow-wrap: anywhere; }
