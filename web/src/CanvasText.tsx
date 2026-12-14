@@ -73,7 +73,9 @@ function computeLayout(element: HTMLCanvasElement, parts: CanvasTextPart[], maxL
     lines,
     lineHeight,
     width: box,
-    height: Math.max(1, visibleLines * lineHeight),
+    // Keep a few pixels below the last line so fallback CJK font descenders
+    // never touch the canvas edge (which reads as a clipped option row).
+    height: Math.max(1, visibleLines * lineHeight + 3),
     font,
     color: css.color || '#17251f',
     maxLines,
