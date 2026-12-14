@@ -6,6 +6,8 @@ const LIGHT = [
   ['#f1dda7', '#3b2c08'], ['#c9e2f0', '#203a4a'], ['#d8d3ee', '#322b4a'],
   ['#f0cad2', '#4a2530'], ['#c7e5cf', '#20392a'], ['#eadcc0', '#3f3320'],
 ];
+const NO_LINE_START = new Set(Array.from('。，、；：！？）》」』】〉…,.!?;:)]}％%'));
+
 const DARK = [
   ['#5a4925', '#f4e5c2'], ['#253a48', '#d5e8f2'], ['#302b45', '#dfd8f1'],
   ['#3b2730', '#f0c7d2'], ['#24382c', '#c9e5d1'], ['#3a3424', '#ede0c3'],
@@ -68,7 +70,7 @@ export function CanvasText({parts, className = '', ariaLabel = '题目内容', m
           const pieces = context.measureText(token).width > maxWidth ? Array.from(token) : [token];
           for (const piece of pieces) {
             const measured = context.measureText(piece).width;
-            if (piece.trim() && x > 0 && x + measured > maxWidth) {
+            if (piece.trim() && x > 0 && x + measured > maxWidth && !NO_LINE_START.has(piece)) {
               line += 1;
               x = 0;
             }
