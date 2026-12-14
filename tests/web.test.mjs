@@ -175,7 +175,8 @@ test('the question body is painted on canvas instead of exposing text nodes', ()
   assert.match(canvas, /NO_LINE_START/);
   assert.match(canvas, /IntersectionObserver/);
   assert.match(canvas, /rootMargin: '300px 0px'/);
-  assert.match(canvas, /visibleLines \* lineHeight \+ 3/);
+  assert.match(canvas, /TOP_PADDING/);
+  assert.match(canvas, /BOTTOM_PADDING/);
   assert.match(canvas, /aria-label=\{ariaLabel\}/);
 });
 

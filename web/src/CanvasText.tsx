@@ -23,6 +23,8 @@ const DARK = [
   ['#3b2730', '#f0c7d2'], ['#24382c', '#c9e5d1'], ['#3a3424', '#ede0c3'],
 ];
 const NO_LINE_START = new Set(Array.from('。，、；：！？）》」』】〉…,.!?;:)]}％%'));
+const TOP_PADDING = 3;
+const BOTTOM_PADDING = 3;
 
 function tokens(text: string): string[] {
   return text.match(/\n|[^\S\n]+|[\u3400-\u9fff]|[^\s\u3400-\u9fff]+/g) || [];
@@ -73,9 +75,9 @@ function computeLayout(element: HTMLCanvasElement, parts: CanvasTextPart[], maxL
     lines,
     lineHeight,
     width: box,
-    // Keep a few pixels below the last line so fallback CJK font descenders
-    // never touch the canvas edge (which reads as a clipped option row).
-    height: Math.max(1, visibleLines * lineHeight + 3),
+    // Keep breathing room above/below the glyph box so fallback CJK fonts
+    // never look clipped at the first or last line.
+    height: Math.max(1, visibleLines * lineHeight + TOP_PADDING + BOTTOM_PADDING),
     font,
     color: css.color || '#17251f',
     maxLines,
@@ -102,18 +104,18 @@ function paint(element: HTMLCanvasElement, layout: Layout): void {
     const [background, foreground] = palette[item.color % palette.length];
     const metrics = context.measureText(item.text);
     context.fillStyle = background;
-    context.fillRect(item.x, item.line * layout.lineHeight, metrics.width, layout.lineHeight);
+    context.fillRect(item.x, TOP_PADDING + item.line * layout.lineHeight, metrics.width, layout.lineHeight);
     context.fillStyle = foreground;
-    context.fillText(item.text, item.x, item.line * layout.lineHeight);
+    context.fillText(item.text, item.x, TOP_PADDING + item.line * layout.lineHeight);
   }
   for (const item of layout.lines) {
     if (item.color !== undefined && item.color >= 0) continue;
     context.fillStyle = layout.color;
-    context.fillText(item.text, item.x, item.line * layout.lineHeight);
+    context.fillText(item.text, item.x, TOP_PADDING + item.line * layout.lineHeight);
   }
   if (layout.clipped && layout.maxLines > 0) {
     context.fillStyle = layout.color;
-    context.fillText('…', Math.max(0, layout.width - 1 - context.measureText('…').width), (layout.maxLines - 1) * layout.lineHeight);
+    context.fillText('…', Math.max(0, layout.width - 1 - context.measureText('…').width), TOP_PADDING + (layout.maxLines - 1) * layout.lineHeight);
   }
 }
 
