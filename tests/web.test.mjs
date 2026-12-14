@@ -185,3 +185,10 @@ test('keyboard Tab traversal is disabled on the web reader', () => {
   assert.match(app, /if \(event\.key === 'Tab'\)/);
   assert.match(app, /event\.preventDefault\(\)/);
 });
+
+test('URLs inside multi-line source blocks stay clickable', () => {
+  const app = read('web/src/App.tsx');
+  assert.match(app, /function sourceNodes/);
+  assert.match(app, /target="_blank" rel="noreferrer noopener"/);
+  assert.match(app, /presentation\.sources\.map\(\(source, index\) => <p key=\{index\}>\{sourceNodes\(source\)\}<\/p>\)/);
+});

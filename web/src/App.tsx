@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {
   AlertCircle, ArrowLeft, BookOpen, Check, ChevronDown, Download, FilePlus2, Layers, Loader2,
   RefreshCw, Search, ShieldCheck, UserRound, X,
@@ -40,6 +40,20 @@ function errorText(error: unknown): string {
 
 function answerOf(question: Question): string {
   return answerText(question);
+}
+
+function sourceNodes(source: string): ReactNode[] {
+  const parts: ReactNode[] = [];
+  const pattern = /https?:\/\/[^\s）)】\]，。；;]+/g;
+  let position = 0;
+  for (const match of source.matchAll(pattern)) {
+    const start = match.index || 0;
+    if (start > position) parts.push(source.slice(position, start));
+    parts.push(<a key={`${start}-${match[0]}`} href={match[0]} target="_blank" rel="noreferrer noopener">{match[0]}</a>);
+    position = start + match[0].length;
+  }
+  if (position < source.length) parts.push(source.slice(position));
+  return parts;
 }
 
 function textParts(text: string, terms: string[]): CanvasTextPart[] {
@@ -492,7 +506,7 @@ export default function App() {
 
             {presentation?.sources.length ? <section className="sources">
               <h2>来源</h2>
-              {presentation.sources.map((source, index) => <p key={index}>{/^https?:\/\//.test(source) ? <a href={source} target="_blank" rel="noreferrer noopener">{source}</a> : source}</p>)}
+              {presentation.sources.map((source, index) => <p key={index}>{sourceNodes(source)}</p>)}
             </section> : null}
 
             <footer className="question-meta">
