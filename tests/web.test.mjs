@@ -147,3 +147,14 @@ test('web questions use the proof-of-work gate, encrypted transport and protecte
   assert.match(css, /\.question-watermark/);
   assert.match(css, /user-select: none/);
 });
+
+test('the result list loads the next batch automatically near the bottom', () => {
+  const app = read('web/src/App.tsx');
+  const css = read('web/src/styles.css');
+  assert.match(app, /new IntersectionObserver/);
+  assert.match(app, /load-more-sentinel/);
+  assert.match(app, /rootMargin: '0px 0px 600px 0px'/);
+  assert.match(app, /Math\.min\(results\.length, value \+ 96\)/);
+  assert.match(css, /\.load-more-sentinel/);
+  assert.doesNotMatch(app, /className="load-more"/);
+});

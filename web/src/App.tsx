@@ -81,6 +81,7 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const loadMore = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLElement>(null);
   const dialogTimer = useRef<number | undefined>(undefined);
   const detailTimer = useRef<number | undefined>(undefined);
@@ -219,6 +220,19 @@ export default function App() {
       loaded.bank.cancel();
     };
   }, [loaded, query]);
+
+  useEffect(() => {
+    const target = loadMore.current;
+    const root = target?.closest('.result-pane');
+    if (!target || !root || visible >= results.length) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setVisible(value => Math.min(results.length, value + 96));
+      }
+    }, {root, rootMargin: '0px 0px 600px 0px', threshold: 0});
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [visible, results.length]);
 
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
@@ -426,7 +440,9 @@ export default function App() {
               <span className="row-answer"><span>答案</span>{answerOf(row.question)}</span>
             </span>
           </button>)}
-          {visible < results.length && <button type="button" className="load-more" onClick={() => setVisible(value => value + 96)}>再显示 96 题 · 共 {results.length.toLocaleString()} 题</button>}
+          {visible < results.length && <div className="load-more-sentinel" ref={loadMore} role="status">
+            <Loader2 size={16} className="spin"/>继续下滑加载更多 · 已显示 {visible.toLocaleString()} / {results.length.toLocaleString()} 题
+          </div>}
         </div>}
       </aside>
 

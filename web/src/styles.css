@@ -231,12 +231,10 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .row-answer > span { font-size: 10px; letter-spacing: .08em; border-bottom: 1px solid var(--line-strong); padding-bottom: 1px; }
 .row-answer { color: var(--ink-soft); font-weight: 600; }
 
-.load-more {
-  display: block; width: calc(100% - 36px); margin: 16px 18px;
-  border: 1px dashed var(--line-strong); background: transparent; color: var(--ink-soft);
-  border-radius: 3px; padding: 11px; font-size: 12px;
+.load-more-sentinel {
+  min-height: 64px; display: flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 16px 18px 28px; color: var(--muted); font-size: 11.5px;
 }
-.load-more:hover { border-color: var(--pine); color: var(--pine); }
 
 .pane-state { padding: 60px 28px; text-align: center; color: var(--muted); }
 .pane-state > svg { color: var(--pine); }
