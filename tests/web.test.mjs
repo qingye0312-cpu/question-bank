@@ -167,9 +167,14 @@ test('the question body is painted on canvas instead of exposing text nodes', ()
   assert.match(app, /canvas-option/);
   assert.match(app, /canvas-answer/);
   assert.match(app, /canvas-explanation/);
+  assert.match(app, /row-snippet-canvas/);
+  assert.match(app, /row-answer-canvas/);
+  assert.match(app, /maxLines=\{3\} lazy/);
   assert.match(canvas, /getContext\('2d'\)/);
   assert.match(canvas, /fillText/);
   assert.match(canvas, /NO_LINE_START/);
+  assert.match(canvas, /IntersectionObserver/);
+  assert.match(canvas, /rootMargin: '300px 0px'/);
   assert.match(canvas, /aria-label=\{ariaLabel\}/);
 });
 

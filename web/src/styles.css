@@ -208,10 +208,10 @@ a { color: var(--pine); text-underline-offset: 3px; }
 .row-number { font-family: var(--mono); font-size: 10px; color: var(--muted); }
 .row-review { font-size: 10px; color: var(--amber); border: 1px solid var(--amber); border-radius: 2px; padding: 0 4px; }
 .row-snippet {
-  font-family: var(--serif); font-size: 14.5px; line-height: 1.65;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
-  overflow: hidden; word-break: break-word;
+  display: block; font-family: var(--serif); font-size: 14.5px; line-height: 1.65;
+  word-break: break-word;
 }
+.row-snippet-canvas { display: block; width: 100%; }
 mark.hit { border-radius: 2px; padding: 0 1px; }
 .hit-0 { background: #f1dda7; color: #3b2c08; }
 .hit-1 { background: var(--pine-soft); color: var(--pine-deep); }
@@ -227,7 +227,8 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
   .hit-4 { background: #24382c; color: #b3d4bd; }
   .hit-5 { background: #3a3424; color: #ddc99a; }
 }
-.row-answer { font-size: 11.5px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; }
+.row-answer { font-size: 11.5px; color: var(--muted); display: flex; gap: 6px; align-items: flex-start; }
+.row-answer-canvas { flex: 1; min-width: 0; }
 .row-answer > span { font-size: 10px; letter-spacing: .08em; border-bottom: 1px solid var(--line-strong); padding-bottom: 1px; }
 .row-answer { color: var(--ink-soft); font-weight: 600; }
 

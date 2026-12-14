@@ -10,7 +10,7 @@ import {hasWordExportPermission} from '../../desktop/shared/export-permission';
 import {matchRanges} from '../../desktop/src/search-presentation';
 import {CanvasText, type CanvasTextPart} from './CanvasText';
 import {
-  answerText, queryTerms, snippet, typeNames, type Question, type Segment,
+  answerText, queryTerms, snippet, typeNames, type Question,
 } from '../../miniprogram/miniprogram/core/search';
 import {fetchCatalog, loadBank, type LoadedBank, type LoadStage} from './bank';
 import {AuthDialog} from './AuthDialog';
@@ -441,10 +441,8 @@ export default function App() {
                 {row.question.external_id && <span className="row-number">{row.question.external_id}</span>}
                 {row.question.status === 'needs_review' && <span className="row-review">待核对</span>}
               </span>
-              <span className="row-snippet">{row.parts.map((part: Segment, partIndex: number) => part.color >= 0
-                ? <mark key={partIndex} className={`hit hit-${part.color % 6}`}>{part.text}</mark>
-                : <span key={partIndex}>{part.text}</span>)}</span>
-              <span className="row-answer"><span>答案</span>{answerOf(row.question)}</span>
+              <span className="row-snippet"><CanvasText parts={row.parts} className="row-snippet-canvas" ariaLabel="题目摘要" maxLines={3} lazy/></span>
+              <span className="row-answer"><span>答案</span><CanvasText parts={[{text: answerOf(row.question)}]} className="row-answer-canvas" ariaLabel="答案" maxLines={1} lazy/></span>
             </span>
           </button>)}
           {visible < results.length && <div className="load-more-sentinel" ref={loadMore} role="status">
