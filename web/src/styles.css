@@ -212,6 +212,7 @@ a { color: var(--pine); text-underline-offset: 3px; }
   word-break: break-word;
 }
 .row-snippet-canvas { display: block; width: 100%; }
+.row-snippet > .canvas-text-wrap { display: block; width: 100%; }
 mark.hit { border-radius: 2px; padding: 0 1px; }
 .hit-0 { background: #f1dda7; color: #3b2c08; }
 .hit-1 { background: var(--pine-soft); color: var(--pine-deep); }
@@ -229,6 +230,8 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 }
 .row-answer { font-size: 11.5px; color: var(--muted); display: flex; gap: 6px; align-items: flex-start; }
 .row-answer-canvas { flex: 1; min-width: 0; }
+.row-answer > .canvas-text-wrap { flex: 1; min-width: 0; }
+.row-answer > span:first-child { flex-shrink: 0; white-space: nowrap; }
 .row-answer > span { font-size: 10px; letter-spacing: .08em; border-bottom: 1px solid var(--line-strong); padding-bottom: 1px; }
 .row-answer { color: var(--ink-soft); font-weight: 600; }
 
@@ -300,7 +303,9 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .option.correct { background: var(--pine-wash); }
 .option.correct .option-key { border-color: var(--pine); background: var(--pine); color: var(--on-pine); }
 .option-text { overflow-wrap: anywhere; }
+.canvas-text-wrap { position: relative; display: block; width: 100%; }
 .canvas-text { display: block; width: 100%; font: inherit; line-height: inherit; color: inherit; }
+.canvas-text-wrap > a { position: absolute; display: block; z-index: 2; opacity: 0; cursor: pointer; text-decoration: none; }
 .canvas-stem { max-width: 100%; }
 .canvas-option { max-width: 100%; }
 .canvas-answer { max-width: 100%; }

@@ -1,8 +1,9 @@
-import {memo, useLayoutEffect, useRef} from 'react';
+import {memo, useLayoutEffect, useRef, useState} from 'react';
 
 export type CanvasTextPart = {text: string; color?: number};
 
-type Line = {text: string; x: number; line: number; color?: number};
+type Line = {text: string; x: number; line: number; color?: number; link?: boolean};
+type CanvasLink = {href: string; x: number; y: number; width: number; height: number};
 type Layout = {
   lines: Line[];
   lineHeight: number;
@@ -12,6 +13,7 @@ type Layout = {
   color: string;
   maxLines: number;
   clipped: boolean;
+  links: CanvasLink[];
 };
 
 const LIGHT = [
@@ -30,6 +32,19 @@ function tokens(text: string): string[] {
   return text.match(/\n|[^\S\n]+|[\u3400-\u9fff]|[^\s\u3400-\u9fff]+/g) || [];
 }
 
+function mergeLinks(links: CanvasLink[]): CanvasLink[] {
+  const result: CanvasLink[] = [];
+  for (const link of [...links].sort((a, b) => a.href.localeCompare(b.href) || a.y - b.y || a.x - b.x)) {
+    const previous = result[result.length - 1];
+    if (previous && previous.href === link.href && Math.abs(previous.y - link.y) < 0.5 && link.x <= previous.x + previous.width + 0.75) {
+      previous.width = Math.max(previous.width, link.x + link.width - previous.x);
+    } else {
+      result.push({...link});
+    }
+  }
+  return result;
+}
+
 function computeLayout(element: HTMLCanvasElement, parts: CanvasTextPart[], maxLines: number): Layout | null {
   const box = element.clientWidth || element.parentElement?.clientWidth || 0;
   if (!box) return null;
@@ -45,6 +60,7 @@ function computeLayout(element: HTMLCanvasElement, parts: CanvasTextPart[], maxL
   let x = 0;
   let clipped = false;
   const lines: Line[] = [];
+  const links: CanvasLink[] = [];
   for (const part of parts) {
     for (const token of tokens(part.text)) {
       if (token === '\n') {
@@ -52,6 +68,8 @@ function computeLayout(element: HTMLCanvasElement, parts: CanvasTextPart[], maxL
         x = 0;
         continue;
       }
+      const linkMatch = token.match(/https?:\/\/[^\s）)】\]，。；;]+/);
+      const href = linkMatch?.[0];
       const pieces = context.measureText(token).width > maxWidth ? Array.from(token) : [token];
       for (const piece of pieces) {
         const measured = context.measureText(piece).width;
@@ -63,7 +81,8 @@ function computeLayout(element: HTMLCanvasElement, parts: CanvasTextPart[], maxL
           clipped = true;
           break;
         }
-        if (piece.trim() || x > 0) lines.push({text: piece, x, line, color: part.color});
+        if (piece.trim() || x > 0) lines.push({text: piece, x, line, color: part.color, link: !!href});
+        if (href) links.push({href, x, y: TOP_PADDING + line * lineHeight, width: measured, height: lineHeight});
         x += measured;
       }
       if (clipped) break;
@@ -82,6 +101,7 @@ function computeLayout(element: HTMLCanvasElement, parts: CanvasTextPart[], maxL
     color: css.color || '#17251f',
     maxLines,
     clipped,
+    links: mergeLinks(links),
   };
 }
 
@@ -111,7 +131,12 @@ function paint(element: HTMLCanvasElement, layout: Layout): void {
   for (const item of layout.lines) {
     if (item.color !== undefined && item.color >= 0) continue;
     context.fillStyle = layout.color;
-    context.fillText(item.text, item.x, TOP_PADDING + item.line * layout.lineHeight);
+    const y = TOP_PADDING + item.line * layout.lineHeight;
+    context.fillText(item.text, item.x, y);
+    if (item.link) {
+      const metrics = context.measureText(item.text);
+      context.fillRect(item.x, y + layout.lineHeight - 2, metrics.width, 1);
+    }
   }
   if (layout.clipped && layout.maxLines > 0) {
     context.fillStyle = layout.color;
@@ -164,15 +189,17 @@ function partsEqual(left: CanvasTextPart[], right: CanvasTextPart[]): boolean {
   return true;
 }
 
-function CanvasTextImpl({parts, className = '', ariaLabel = '题目内容', maxLines = 0, lazy = false}: {
+function CanvasTextImpl({parts, className = '', ariaLabel = '题目内容', maxLines = 0, lazy = false, linkify = false}: {
   parts: CanvasTextPart[];
   className?: string;
   ariaLabel?: string;
   maxLines?: number;
   lazy?: boolean;
+  linkify?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const layout = useRef<Layout | null>(null);
+  const [links, setLinks] = useState<CanvasLink[]>([]);
   const visible = useRef(!lazy);
 
   useLayoutEffect(() => {
@@ -190,6 +217,7 @@ function CanvasTextImpl({parts, className = '', ariaLabel = '题目内容', maxL
         return;
       }
       layout.current = next;
+      if (linkify) setLinks(next.links);
       if (lazy && !visible.current) {
         element.width = 1;
         element.height = 1;
@@ -241,13 +269,18 @@ function CanvasTextImpl({parts, className = '', ariaLabel = '题目内容', maxL
       observer.disconnect();
       scheme.removeEventListener?.('change', onScheme);
     };
-  }, [parts, maxLines, lazy]);
+  }, [parts, maxLines, lazy, linkify]);
 
-  return <canvas ref={canvas} className={`canvas-text ${className}`} role="img" aria-label={ariaLabel} />;
+  return <span className="canvas-text-wrap">
+    <canvas ref={canvas} className={`canvas-text ${className}`} role="img" aria-label={ariaLabel}/>
+    {linkify && links.map((link, index) => <a key={`${link.href}-${index}`} href={link.href} target="_blank" rel="noreferrer noopener" title={link.href}
+      aria-label={`打开链接 ${link.href}`} style={{left: link.x, top: link.y, width: link.width, height: link.height}}/>)}
+  </span>;
 }
 
 export const CanvasText = memo(CanvasTextImpl, (previous, next) => previous.className === next.className
   && previous.ariaLabel === next.ariaLabel
   && previous.maxLines === next.maxLines
   && previous.lazy === next.lazy
+  && previous.linkify === next.linkify
   && partsEqual(previous.parts, next.parts));

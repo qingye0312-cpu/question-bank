@@ -477,7 +477,7 @@ export default function App() {
             <span className="question-watermark" aria-hidden="true">{accountLabel || '访客'} · 禁止抓取</span>
             <header className="question-head">
               <p className="question-kicker">{questionBank?.name}{question.chapter ? ` / ${question.chapter}` : ''}</p>
-              <h1><CanvasText parts={textParts(question.stem, terms)} className="canvas-stem" ariaLabel="题干"/></h1>
+              <h1><CanvasText parts={textParts(question.stem, terms)} className="canvas-stem" ariaLabel="题干" linkify/></h1>
             </header>
 
             {question.options.length > 0 && <div className="options">
@@ -485,7 +485,7 @@ export default function App() {
                 const correct = Array.isArray(question.answer) && question.answer.includes(option.key);
                 return <div key={option.key} className={`option ${showAnswer && correct ? 'correct' : ''}`}>
                   <span className="option-key">{option.key}</span>
-                  <span className="option-text"><CanvasText parts={textParts(option.content, terms)} className="canvas-option" ariaLabel="选项"/></span>
+                  <span className="option-text"><CanvasText parts={textParts(option.content, terms)} className="canvas-option" ariaLabel="选项" linkify/></span>
                   {showAnswer && correct && <Check size={17} className="option-check"/>}
                 </div>;
               })}
@@ -496,12 +496,12 @@ export default function App() {
                 <span>参考答案</span>
                 <button type="button" onClick={() => setShowAnswer(value => !value)}>{showAnswer ? '收起' : '显示答案'}</button>
               </div>
-              {showAnswer && <div className="answer-value"><CanvasText parts={[{text: answerOf(question)}]} className="canvas-answer" ariaLabel="参考答案"/></div>}
+              {showAnswer && <div className="answer-value"><CanvasText parts={[{text: answerOf(question)}]} className="canvas-answer" ariaLabel="参考答案" linkify/></div>}
             </section>
 
             {presentation?.body && <section className="explanation">
               <h2>解析</h2>
-              <CanvasText parts={textParts(presentation.body, terms)} className="canvas-explanation" ariaLabel="答案解析"/>
+              <CanvasText parts={textParts(presentation.body, terms)} className="canvas-explanation" ariaLabel="答案解析" linkify/>
             </section>}
 
             {presentation?.sources.length ? <section className="sources">

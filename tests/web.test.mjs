@@ -188,7 +188,10 @@ test('keyboard Tab traversal is disabled on the web reader', () => {
 
 test('URLs inside multi-line source blocks stay clickable', () => {
   const app = read('web/src/App.tsx');
+  const css = read('web/src/styles.css');
   assert.match(app, /function sourceNodes/);
   assert.match(app, /target="_blank" rel="noreferrer noopener"/);
   assert.match(app, /presentation\.sources\.map\(\(source, index\) => <p key=\{index\}>\{sourceNodes\(source\)\}<\/p>\)/);
+  assert.match(app, /className="canvas-explanation" ariaLabel="答案解析" linkify/);
+  assert.match(css, /\.canvas-text-wrap > a/);
 });
