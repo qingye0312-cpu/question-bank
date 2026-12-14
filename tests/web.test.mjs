@@ -171,3 +171,9 @@ test('the question body is painted on canvas instead of exposing text nodes', ()
   assert.match(canvas, /fillText/);
   assert.match(canvas, /aria-label=\{ariaLabel\}/);
 });
+
+test('keyboard Tab traversal is disabled on the web reader', () => {
+  const app = read('web/src/App.tsx');
+  assert.match(app, /if \(event\.key === 'Tab'\)/);
+  assert.match(app, /event\.preventDefault\(\)/);
+});

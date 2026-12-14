@@ -236,6 +236,13 @@ export default function App() {
 
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
+      // The web reader intentionally disables keyboard focus traversal; use
+      // pointer/touch navigation instead. This also keeps focus from moving
+      // into the canvas-rendered question body.
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        return;
+      }
       if (uploadExclusive) {
         if (event.key === 'Escape' || event.key === '/' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) {
           event.preventDefault();
