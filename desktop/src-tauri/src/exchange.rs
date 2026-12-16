@@ -88,7 +88,7 @@ pub fn export_filtered(
     let qs = if let Some(mut query) = filter {
         if format == "package" {
             return Err(
-                "离线发布包必须包含完整题库，请选择 Word、Excel 或 JSONL 导出筛选结果".into(),
+                "离线发布包必须包含完整题库，请选择 Word、Excel、JSON 或 JSONL 导出筛选结果".into(),
             );
         }
         query.bank_id = id.into();
@@ -112,6 +112,7 @@ pub fn export_filtered(
     let bank = db::get_bank(&c, id)?;
     let bytes = match format {
         "package" => package_bytes(&bank, &qs)?,
+        "json" => serde_json::to_vec_pretty(&qs).map_err(err)?,
         "jsonl" => jsonl(&qs)?,
         "docx" => write_docx(&bank.name, &qs)?,
         "docx-study" | "docx-exam" | "docx-answers" => write_print_docx(&bank.name, &qs, format)?,

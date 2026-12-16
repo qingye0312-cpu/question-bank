@@ -385,6 +385,7 @@ fn supported_exports_write_package_jsonl_and_print_formats() {
     store.save(&bank, sample()).unwrap();
     for format in [
         "package",
+        "json",
         "jsonl",
         "docx",
         "xlsx",
@@ -400,6 +401,9 @@ fn supported_exports_write_package_jsonl_and_print_formats() {
         );
         assert!(!std::fs::read(path).unwrap().is_empty(), "{format}");
     }
+    let json_path = dir.path().join("export-json");
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(json_path).unwrap()).unwrap();
+    assert!(value.is_array(), "json export must be an array");
 }
 
 #[test]

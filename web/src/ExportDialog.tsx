@@ -7,13 +7,13 @@ import {operationUploader, revisionQuestionSummary, selectRevisionQuestions} fro
 import {loadBank} from './bank';
 import {ApiError, request} from './api';
 import {
-  FORMAT_LABELS, buildDocx, buildJsonl, buildPackage, buildXlsx, downloadBytes, downloadText,
+  FORMAT_LABELS, buildDocx, buildJson, buildJsonl, buildPackage, buildXlsx, downloadBytes, downloadText,
   filterByRecordedRange, resultFileName, type ExportFormat, type ExportScope,
 } from './export';
 import {authed} from './session';
 import {type Question} from '../../miniprogram/miniprogram/core/search';
 
-const FORMATS: ExportFormat[] = ['docx', 'docx-study', 'docx-exam', 'docx-answers', 'xlsx', 'jsonl', 'package'];
+const FORMATS: ExportFormat[] = ['docx', 'docx-study', 'docx-exam', 'docx-answers', 'xlsx', 'json', 'jsonl', 'package'];
 const SCOPES: {value: ExportScope; label: string}[] = [
   {value: 'all', label: '全部题目'},
   {value: 'range', label: '按录入时间'},
@@ -176,15 +176,31 @@ export function ExportDialog({closing = false, catalog, currentBankId, onClose}:
       let text: string | null = null;
       if (format === 'package') bytes = buildPackage(manifest, questionsToExport);
       else if (format === 'xlsx') bytes = buildXlsx(manifest.name, questionsToExport);
+      else if (format === 'json') text = buildJson(questionsToExport);
       else if (format === 'jsonl') text = buildJsonl(questionsToExport);
       else bytes = buildDocx(manifest.name, questionsToExport, format);
       const filename = resultFileName(manifest.name, questionsToExport.length, format,
         scope === 'all' ? '全部导出' : scope === 'range' ? '部分导出' : `修订${selectedRevisions.join('-')}`);
-      if (format === 'jsonl' && text !== null) downloadText(text, filename);
+      if ((format === 'json' || format === 'jsonl') && text !== null) downloadText(text, filename, format === 'json' ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8');
       else if (bytes) downloadBytes(bytes, filename, format.startsWith('docx') ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/zip');
       setDone({filename, count: questionsToExport.length});
     } catch (error) {
       setError(error instanceof ApiError || error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportAllJson() {
+    if (!manifest || busy) return;
+    setBusy(true); setError('');
+    try {
+      if (!questions.length) { setError('当前题库没有可导出的题目。'); return; }
+      const filename = resultFileName(manifest.name, questions.length, 'json', '全量导出');
+      downloadText(buildJson(questions), filename, 'application/json;charset=utf-8');
+      setDone({filename, count: questions.length});
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(false);
     }
@@ -274,6 +290,7 @@ export function ExportDialog({closing = false, catalog, currentBankId, onClose}:
         <span>{countLabel}</span>
         <div>
           <button type="button" disabled={busy} onClick={onClose}>取消</button>
+          <button type="button" disabled={busy || loadingBank || !questions.length} onClick={() => void exportAllJson()}><Download size={16}/>导出全量 JSON</button>
           <button className="primary" type="button" disabled={busy || loadingBank || !selectedQuestions.length} onClick={() => void exportNow()}><Download size={16}/>{busy ? '正在生成…' : '导出并下载'}</button>
         </div>
       </footer>

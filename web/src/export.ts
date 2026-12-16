@@ -3,7 +3,7 @@ import type {CloudManifest} from '../../desktop/shared/sync.ts';
 import {recordedTime, sha256} from '../../desktop/shared/intake.ts';
 import {answerText, typeNames, type Question} from '../../miniprogram/miniprogram/core/search.ts';
 
-export type ExportFormat = 'docx' | 'docx-study' | 'docx-exam' | 'docx-answers' | 'xlsx' | 'jsonl' | 'package';
+export type ExportFormat = 'docx' | 'docx-study' | 'docx-exam' | 'docx-answers' | 'xlsx' | 'json' | 'jsonl' | 'package';
 export type ExportScope = 'all' | 'range' | 'revision';
 
 export const FORMAT_LABELS: Record<ExportFormat, string> = {
@@ -12,6 +12,7 @@ export const FORMAT_LABELS: Record<ExportFormat, string> = {
   'docx-exam': 'Word 试卷版（无答案）',
   'docx-answers': 'Word 独立答案版',
   xlsx: '标准 Excel（.xlsx）',
+  json: '标准 JSON（.json）',
   jsonl: '标准 JSONL（.jsonl）',
   package: '离线题库包（.qbank.zip）',
 };
@@ -254,6 +255,11 @@ export function buildXlsx(name: string, questions: Question[]): Uint8Array {
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`),
     'xl/worksheets/sheet1.xml': strToU8(sheet),
   }, {level: 6});
+}
+
+export function buildJson(questions: Question[]): string {
+  if (!questions.length) throw new Error('当前范围没有可导出的题目');
+  return JSON.stringify(questions, null, 2) + '\n';
 }
 
 export function buildJsonl(questions: Question[]): string {

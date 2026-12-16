@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {unzipSync, strFromU8} from 'fflate';
-import {buildDocx, buildXlsx, buildJsonl, buildPackage, filterByRecordedRange, resultFileName} from '../web/src/export.ts';
+import {buildDocx, buildXlsx, buildJson, buildJsonl, buildPackage, filterByRecordedRange, resultFileName} from '../web/src/export.ts';
 
 const question = {
   schema_version: '1.1', question_id: '11111111-1111-4111-8111-111111111111', base_revision: 1,
@@ -36,6 +36,9 @@ test('web export produces JSONL and an offline package with a matching manifest'
   assert.equal(packageManifest.files[0].path, 'questions.jsonl');
   assert.equal(packageManifest.files[0].sha256, packageManifest.release_id);
   assert.equal(strFromU8(entries['questions.jsonl']).trimEnd().split('\n').length, 2);
+  const json = JSON.parse(buildJson([question, second]));
+  assert.equal(json.length, 2);
+  assert.equal(json[0].stem, '导出测试题干');
 });
 
 test('web export builds valid DOCX and XLSX package structures', () => {
