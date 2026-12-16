@@ -162,6 +162,7 @@ pub fn run() {
             commands::library::delete_bank,
             commands::exchange::export_name,
             commands::exchange::export_bank,
+            commands::exchange::export_review_questions,
             commands::exchange::count_recorded_questions,
             commands::exchange::export_recorded_questions,
             commands::exchange::export_remote_questions,

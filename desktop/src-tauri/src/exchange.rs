@@ -124,6 +124,17 @@ pub fn export_filtered(
     Ok(qs.len())
 }
 
+pub fn export_review_questions(store: &Store, bank_ids: &[String], path: &Path) -> Result<usize> {
+    let c = store.conn()?;
+    let mut qs = Vec::new();
+    for id in bank_ids {
+        qs.extend(db::questions(&c, id)?.into_iter().filter(|q| q.status != "verified"));
+    }
+    let bytes = serde_json::to_vec_pretty(&qs).map_err(err)?;
+    atomic_write(path, &bytes)?;
+    Ok(qs.len())
+}
+
 fn recorded_question_bounds(
     start_at: Option<&str>,
     end_before: Option<&str>,

@@ -206,6 +206,22 @@ export function ExportDialog({closing = false, catalog, currentBankId, onClose}:
     }
   }
 
+  async function exportReviewJson() {
+    if (!manifest || busy) return;
+    setBusy(true); setError('');
+    try {
+      const review = questions.filter(question => question.status !== 'verified');
+      if (!review.length) { setError('当前题库没有待审核题目。'); return; }
+      const filename = resultFileName(manifest.name, review.length, 'json', '待审核');
+      downloadText(buildJson(review), filename, 'application/json;charset=utf-8');
+      setDone({filename, count: review.length});
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <div className={`overlay export-overlay ${closing ? 'is-closing' : ''}`} role="presentation" onMouseDown={event => {
     if (event.target === event.currentTarget && !busy) onClose();
   }}>
@@ -291,6 +307,7 @@ export function ExportDialog({closing = false, catalog, currentBankId, onClose}:
         <div>
           <button type="button" disabled={busy} onClick={onClose}>取消</button>
           <button type="button" disabled={busy || loadingBank || !questions.length} onClick={() => void exportAllJson()}><Download size={16}/>导出全量 JSON</button>
+          <button type="button" disabled={busy || loadingBank || !questions.length} onClick={() => void exportReviewJson()}><Download size={16}/>导出待审核 JSON</button>
           <button className="primary" type="button" disabled={busy || loadingBank || !selectedQuestions.length} onClick={() => void exportNow()}><Download size={16}/>{busy ? '正在生成…' : '导出并下载'}</button>
         </div>
       </footer>

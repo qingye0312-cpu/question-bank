@@ -13,13 +13,14 @@ type ExportScope = 'all' | 'range' | 'revision';
 type Revision={revision:number;release_version:number;release_version_label?:string|null;updated_at:string;added_count?:number;changed_count?:number;question_count?:number;batch_id?:string|null;uploader_real_name?:string|null;uploader_nickname?:string|null};
 const displayUploader=(...values:Array<string|null|undefined>)=>values.map(value=>value?.trim()).find(value=>value&&value!=='未记录')||'star';
 
-export function QuestionExport({banks, defaultBankId, busy, onClose, onExport, onExportFullJson}: {
+export function QuestionExport({banks, defaultBankId, busy, onClose, onExport, onExportFullJson, onExportReviewJson}: {
   banks: Bank[];
   defaultBankId: string;
   busy: boolean;
   onClose: () => void;
   onExport: (bankId: string, startAt: string | null, endBefore: string | null, revisions: number[]) => void;
   onExportFullJson?: (bankId: string) => void;
+  onExportReviewJson?: (bankId: string) => void;
 }) {
   const [bankId, setBankId] = useState(defaultBankId);
   const [scope, setScope] = useState<ExportScope>('all');
@@ -227,7 +228,7 @@ export function QuestionExport({banks, defaultBankId, busy, onClose, onExport, o
         </div>
         <footer className="question-export-footer">
           <span><FileText aria-hidden="true"/>Word 文档 <b>.docx</b></span>
-          <div>{onExportFullJson&&<button disabled={busy || !banks.length} onClick={()=>onExportFullJson(bankId)}><FileJson aria-hidden="true"/>导出全量 JSON</button>}<button disabled={busy} onClick={onClose}>取消</button>
+          <div>{onExportFullJson&&<button disabled={busy || !banks.length} onClick={()=>onExportFullJson(bankId)}><FileJson aria-hidden="true"/>导出全量 JSON</button>}{onExportReviewJson&&<button disabled={busy || !banks.length} onClick={()=>onExportReviewJson(bankId)}><FileJson aria-hidden="true"/>导出待审核 JSON</button>}<button disabled={busy} onClick={onClose}>取消</button>
             <button ref={continueButton} className="primary" disabled={busy || !banks.length} onClick={reviewExport}><Download aria-hidden="true"/>{busy ? '正在导出…' : '继续'}</button></div>
         </footer>
       </div>

@@ -473,3 +473,31 @@ fn migrated_bank_exports_all_supported_formats_without_losing_uncertain_answers(
         assert!(!std::fs::read(path).unwrap().is_empty(), "{format}");
     }
 }
+
+#[test]
+fn review_export_keeps_only_unverified_questions() {
+    let (dir, store) = setup();
+    let bank = store.create("待审核导出").unwrap();
+    let mut verified = sample();
+    verified.question_id = uid();
+    verified.stem = "已核对题目".into();
+    verified.status = "verified".into();
+    store.save(&bank, verified).unwrap();
+    let mut pending = sample();
+    pending.question_id = uid();
+    pending.stem = "待审核题目".into();
+    pending.status = "needs_review".into();
+    pending.issues = vec!["测试待审核".into()];
+    store.save(&bank, pending).unwrap();
+    let path = dir.path().join("review.json");
+    assert_eq!(
+        exchange::export_review_questions(&store, &[bank.clone()], &path).unwrap(),
+        1
+    );
+    let value: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let rows = value.as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["status"], "needs_review");
+    assert_eq!(rows[0]["stem"], "待审核题目");
+}

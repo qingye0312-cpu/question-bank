@@ -125,6 +125,7 @@ test('the export button is permission-gated and opens the full browser export fl
   assert.match(dialog, /buildJsonl/);
   assert.match(dialog, /buildJson/);
   assert.match(dialog, /导出全量 JSON/);
+  assert.match(dialog, /导出待审核 JSON/);
   assert.match(css, /\.topbar-export/);
   assert.match(css, /\.export-sheet/);
   assert.match(css, /aspect-ratio: 16 \/ 9/);
