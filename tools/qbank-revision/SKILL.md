@@ -100,7 +100,15 @@ OpenHarmony固定资料版本：OpenHarmony-5.0.0-Release / e771923d9967。
 
 - 冲突时**以资料为准替换**，解析记录旧答案，标签加「答案冲突」。
 - 事实核查案例：华为账号细则要求元服务用「华为账号**静默登录**」，不是「一键登录」，含「一键登录」的选项判错（A、B、C → A、B）。
-- 复核代理标 `low`、或答案数量与题型不符（如多选题只有 1 个正确项）、或题干/截图缺失时：**保留 `needs_review`**，`issues` 写原因，解析写「复核状态：待核对。」，不要强行 verified。
+- 复核代理标 `low`、或答案数量与题型不符（如多选题只有 1 个正确项）、或题干/截图缺失时：**保留 `needs_review`**，`issues` 写原因，解析写「复核状态：需人工审验。」，不要强行 verified。
+
+### 只有三个状态
+
+客户端状态标签固定为：`verified` = **已核对**，`unreviewed` = **未核对**，`needs_review` = **需人工审验**。
+
+- 导入（含 JSON 导入、录题）默认 `unreviewed`（未核对）；只有人工复核后才改为已核对或需人工审验。
+- 不再使用「按来源录入」「已核对正确」「留待核对」「待核对」这些旧称。
+- 复核后仍无法确认的，解析写「复核状态：需人工审验。」，issues 写明原因。
 
 ## 5. 校验与裁决
 
@@ -113,7 +121,8 @@ OpenHarmony固定资料版本：OpenHarmony-5.0.0-Release / e771923d9967。
 ## 6. 构建状态
 
 `build_state.mjs` 只改范围内题目：
-- `answer`、`explanation`、`status`（默认 verified；low/题型不符 → needs_review）、`issues`、`tags`（答案复核/答案解析补充[/答案冲突]）。
+- `answer`、`explanation`、`status`（默认 verified；low/题型不符 → needs_review）、`issues`、`tags`（答案复核/答案解析补充[/答案冲突]）；移除旧的状态类标签「待核对答案」「未核对答案」。
+- 华为 `.md` 链接在解析里改写成正常页面地址（去掉 `.md`），方便点击。
 - `base_revision += 1`，`updated_at = now`。
 - `state.revision += 1`、`release_version += 1`、`release_version_label = v<n>`。
 - `release_id = sha256(JSON.stringify(formal))`、`release_name = releaseName(..., '答案与解析复核', ...)`。
@@ -151,6 +160,16 @@ OpenHarmony固定资料版本：OpenHarmony-5.0.0-Release / e771923d9967。
 - 操作人：令星煜；备注：`11月1日后录入题目答案与解析复核（200题）/（144题）`。
 - 全部 344 题补充官方来源；291 个解析链接 HTTP 200。
 - 已知歧义：高级 `6ed0bcc0-77f5-4b42-92f4-7d1fab20c836`（Grid 捏合/滚动）复核代理倾向 A，修订保留原 A、D；题干含 `xxxx?` 乱码。
+
+## 9.1 本次结果（2026-12-16 全量待核对复核）
+
+- 范围：题库中全部未核对/待核对题目，初级 74 题、高级 519 题（另有 5 道编程题无标准答案，保留需人工审验）。
+- 初级：v36 → **v37**（revision 48 → 49），修改 74 题，改答案 11 题，最终 1233 已核对 / 3 需人工审验。
+- 高级：v17 → **v18**（revision 17 → 18），修改 519 题，改答案 69 题，最终 1072 已核对 / 69 需人工审验。
+- 操作人：令星煜；备注：`未核对与待核对题目全量复核（74题）` / `（519题；5道编程题保留需人工审验）`。
+- 状态只保留：`verified`=已核对、`unreviewed`=未核对、`needs_review`=需人工审验；导入默认未核对。
+- 客户端：桌面端重新构建并安装（v0.2.29），网页端已部署；状态标签、导出中的“需人工审验”均已更新。
+- 已知歧义：Deep Linking 题按官方示例保留 A、D；EmbeddedUIExtensionAbility 题按开发步骤改为 A、B、C、D；动画类型题保留 A、B、C、D。
 
 ## 10. 复用脚本
 

@@ -49,17 +49,18 @@ for(const q of state.formal){
   r.answer=normalizeAnswer(q,r);
   const answerChanged=JSON.stringify(r.answer)!==oldAnswer;
   if(answerChanged&&!exp.includes('答案冲突')) exp=exp.replace('复核状态：已核对。\n\n','复核状态：已核对。\n\n答案冲突：原答案“'+(Array.isArray(JSON.parse(oldAnswer))?JSON.parse(oldAnswer).join('、'):(JSON.parse(oldAnswer)?'正确':'错误'))+'”与资料来源“'+(Array.isArray(r.answer)?r.answer.join('、'):(r.answer?'正确':'错误'))+'”不同，已按资料替换。\n\n');
+  exp=exp.replace(/https:\/\/developer\.huawei\.com\/consumer\/cn\/doc\/([^\s)）]+\.md)/g,(m,path)=>'https://developer.huawei.com/consumer/cn/doc/'+path.replace(/\.md$/,''));
   q.answer=r.answer;
   let needsReview=r.confidence==='low';
   let issue=String(r.note||'').trim()||'官方资料未直接覆盖，保留待核对';
   if(q.type==='multiple'&&Array.isArray(r.answer)&&r.answer.length<2){needsReview=true;issue='多选题按资料仅有 1 个正确项，题源类型/选项存疑，保留待核对';}
   if(q.type==='single'&&(!Array.isArray(r.answer)||r.answer.length!==1)){needsReview=true;issue='单选题答案数量与题型不符，保留待核对';}
   if(q.type==='true_false'&&typeof r.answer!=='boolean'){needsReview=true;issue='判断题答案格式异常，保留待核对';}
-  if(needsReview) exp=exp.replace('复核状态：已核对。','复核状态：待核对。');
+  if(needsReview) exp=exp.replace('复核状态：已核对。','复核状态：需人工审验。');
   q.explanation=exp;
   q.status=needsReview?'needs_review':'verified';
   q.issues=needsReview?[issue]:[];
-  const tags=[...(q.tags||[])];
+  const tags=(q.tags||[]).filter(t=>!['待核对答案','未核对答案'].includes(t));
   for(const t of ['答案复核','答案解析补充']) if(!tags.includes(t)) tags.push(t);
   if(answerChanged){if(!tags.includes('答案冲突'))tags.push('答案冲突');conflicts++;}
   q.tags=tags;

@@ -204,7 +204,7 @@ function printDocx(name: string, questions: Question[], mode: 'docx-study' | 'do
     }
     if (mode === 'docx-exam') body += printParagraph('作答：________________');
     else {
-      body += printParagraph(`${mode === 'docx-answers' ? `${index + 1}. ` : ''}答案：${answer}${question.status !== 'verified' ? '（待核实）' : ''}`);
+      body += printParagraph(`${mode === 'docx-answers' ? `${index + 1}. ` : ''}答案：${answer}${question.status !== 'verified' ? '（需人工审验）' : ''}`);
       if (mode === 'docx-study' && question.explanation) body += printParagraph(`解析：${question.explanation}`);
     }
   });

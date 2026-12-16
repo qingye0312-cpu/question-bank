@@ -12,7 +12,7 @@
     </view>
     <view class="answer-card"><view class="muted label">答案</view><view class="answer">{{answer}}</view></view>
     <view class="paper explanation">
-      <view wx:if="{{explanation || needsReview}}" class="muted label">解析 <text wx:if="{{needsReview}}" class="review-status">待核对</text></view>
+      <view wx:if="{{explanation || needsReview}}" class="muted label">解析 <text wx:if="{{needsReview}}" class="review-status">需人工审验</text></view>
       <text wx:if="{{explanation}}" user-select>{{explanation}}</text>
       <button class="source-toggle" bindtap="toggleSources" aria-expanded="{{sourcesOpen}}">答案来源 <text>{{sourcesOpen?'⌃':'⌄'}}</text></button>
       <view wx:if="{{sourcesOpen}}" class="answer-sources"><text wx:for="{{sources}}" wx:key="index" user-select>{{item}}</text><text wx:if="{{!sources.length}}">暂无来源记录</text></view>

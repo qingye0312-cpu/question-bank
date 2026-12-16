@@ -453,7 +453,7 @@ export default function App() {
               <span className="row-top">
                 <span className={`type-chip ${row.question.type}`}>{typeNames[row.question.type] || row.question.type}</span>
                 {row.question.external_id && <span className="row-number">{row.question.external_id}</span>}
-                {row.question.status === 'needs_review' && <span className="row-review">待核对</span>}
+                {row.question.status === 'needs_review' && <span className="row-review">需人工审验</span>}
               </span>
               <span className="row-snippet"><CanvasText parts={row.parts} className="row-snippet-canvas" ariaLabel="题目摘要" maxLines={3} lazy/></span>
               <span className="row-answer"><span>答案</span><CanvasText parts={[{text: answerOf(row.question)}]} className="row-answer-canvas" ariaLabel="答案" maxLines={1} lazy/></span>

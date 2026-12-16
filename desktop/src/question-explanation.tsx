@@ -6,7 +6,7 @@ import {FormulaText} from './formula';
 export function QuestionExplanation({question, className = ''}: {question: Question; className?: string}) {
   const {body, sources, needsReview} = useMemo(() => answerPresentation(question), [question]);
   return <div className={`question-explanation ${className}`}>
-    {(body || needsReview) && <div className="explanation-heading"><span>解析</span>{needsReview && <small className="answer-review-status">待核对</small>}</div>}
+    {(body || needsReview) && <div className="explanation-heading"><span>解析</span>{needsReview && <small className="answer-review-status">需人工审验</small>}</div>}
     {body && <p className="explanation-text"><FormulaText text={body}/></p>}
     <details key={`${question.question_id}:${question.base_revision}`} className="answer-sources">
       <summary>答案来源</summary>

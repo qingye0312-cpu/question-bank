@@ -813,6 +813,8 @@ pub fn import(store: &Store, path: &Path) -> Result<Imported> {
             continue;
         }
         q.bank = b.name.clone();
+        // 手动导入的题目一律先进入“未核对”，由人工复核后再改为已核对或需人工审验。
+        q.status = "unreviewed".into();
         q.prepare();
         accepted.push(q.clone());
         by_id.insert(q.question_id.clone(), q.clone());
