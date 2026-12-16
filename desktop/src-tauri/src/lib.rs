@@ -168,6 +168,7 @@ pub fn run() {
             commands::exchange::export_remote_questions,
             commands::library::history,
             commands::library::rebuild_index,
+            commands::system::open_external,
             commands::library::app_info,
             commands::exchange::read_text_file,
             commands::library::save_benchmark

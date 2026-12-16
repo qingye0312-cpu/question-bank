@@ -5,3 +5,4 @@ pub(crate) mod exchange;
 pub(crate) mod intake;
 pub(crate) mod library;
 pub(crate) mod ocr;
+pub(crate) mod system;

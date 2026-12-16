@@ -679,6 +679,8 @@ h1+p {
 .answer-sources { margin-top:.769231rem; font-size:.8rem; color:var(--secondary); }
 .answer-sources summary { cursor:pointer; width:fit-content; padding:.230769rem 0; }
 .answer-sources summary:focus-visible { outline:.153846rem solid var(--accent); outline-offset:.153846rem; border-radius:.153846rem; }
+.external-link { color:var(--accent); text-decoration:underline; text-underline-offset:.14em; cursor:pointer; }
+.external-link:hover { color:var(--accent-hover); }
 .answer-source-content pre {
   white-space:pre-wrap;
   overflow-wrap:anywhere;

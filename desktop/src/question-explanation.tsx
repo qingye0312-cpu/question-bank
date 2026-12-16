@@ -2,6 +2,7 @@ import {useMemo} from 'react';
 import {answerPresentation} from '../shared/answer-presentation';
 import type {Question} from './types';
 import {FormulaText} from './formula';
+import {LinkifiedText} from './external-link';
 
 export function QuestionExplanation({question, className = ''}: {question: Question; className?: string}) {
   const {body, sources, needsReview} = useMemo(() => answerPresentation(question), [question]);
@@ -10,7 +11,7 @@ export function QuestionExplanation({question, className = ''}: {question: Quest
     {body && <p className="explanation-text"><FormulaText text={body}/></p>}
     <details key={`${question.question_id}:${question.base_revision}`} className="answer-sources">
       <summary>答案来源</summary>
-      <div className="answer-source-content">{sources.length ? sources.map((source, index) => <pre key={index}>{source}</pre>) : <p>暂无来源记录</p>}</div>
+      <div className="answer-source-content">{sources.length ? sources.map((source, index) => <pre key={index}><LinkifiedText text={source}/></pre>) : <p>暂无来源记录</p>}</div>
     </details>
   </div>;
 }
