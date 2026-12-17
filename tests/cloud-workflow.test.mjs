@@ -312,6 +312,22 @@ test('a highest-permission maintainer can add a reference page and approve an un
   assert.equal(operations.revisions.at(-1).changed_count,1);
 });
 
+test('a review change can correct the formal answer in place',async()=>{
+  const s=setup(),token=await s.login();
+  const base=await seed(s,token,{status:'verified'});
+  const before=await s.store.readState(id);
+  const other=base.options.find(option=>!base.answer.includes(option.key));
+  const response=await s.call('POST',`/v1/banks/${id}/review`,{base_revision:before.revision,changes:[{question_id:base.question_id,status:'verified',answer:[other.key],explanation:'核对答案：'+other.key+'。\n\n复核状态：已核对。'}],note:'修正答案'},token);
+  assert.equal(response.status,200,JSON.stringify(response.data));
+  const state=await s.store.readState(id);
+  const question=state.formal.find(item=>item.question_id===base.question_id);
+  assert.deepEqual(question.answer,[other.key]);
+  assert.equal(question.external_id,base.external_id);
+  assert.equal(question.base_revision,(base.base_revision||1)+1);
+  assert.equal(state.operation_event.note,'修正答案');
+  assert.deepEqual(state.operation_event.revised,[base.question_id]);
+});
+
 test('a unified review upload accepts staged final fields and rejects a stale base revision',async()=>{
   const s=setup(),token=await s.login();
   const base=await seed(s,token,{status:'needs_review',issues:['待人工审验'],explanation:'解析：待审核。\n\n复核状态：需人工审验。'});

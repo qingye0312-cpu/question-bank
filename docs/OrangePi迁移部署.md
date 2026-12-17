@@ -32,7 +32,7 @@
 ```text
 /home/orangepi/qbank/
 ├── app/
-│   ├── qbank-auth/                  # 0.2.54，含网页会话槽与按题库串行上传
+│   ├── qbank-auth/                  # 0.2.55，含网页会话槽与按题库串行上传
 │   ├── qbank-homework-timer/        # 作业计时 API
 │   ├── qbank-homework-timer-web/    # 作业计时静态页
 │   └── dormitory-rotation/          # 宿舍轮班
@@ -221,7 +221,7 @@ OrangePi 用户级 `qbank-backup.timer` 每天 03:30（随机延迟 15 分钟）
 - 有导出权限的账号可从顶部「导出」按全部/录入时间/修订范围下载 Word、Excel、JSONL 或离线题库包。
 - 网页题库读取增加工作量证明与 AES-GCM 加密响应，本机索引缓存加密，公开读取接口按 IP 限速；题目区域禁止复制并显示账号/访客水印。
 - 账号、注册、密码重置、权限申请和 `maintainer:manage` 管理接口与桌面端完全同源，数据都在 `~/qbank/data/qbank-auth`。
-- `qbank-auth` 已升级到 `0.2.54`，`QBANK_ALLOWED_ORIGINS` 为 `["https://qbank.acharrystar.top:8013"]`；单进程内按题库串行合并，同一批次并发提交只合并一次。
+- `qbank-auth` 已升级到 `0.2.55`，`QBANK_ALLOWED_ORIGINS` 为 `["https://qbank.acharrystar.top:8013"]`；单进程内按题库串行合并，同一批次并发提交只合并一次。
 - Caddy 为网页端设置 CSP、`nosniff`、Referrer-Policy；`/assets/*` 使用一年 immutable 缓存，`index.html` 使用 no-cache。
 
 发布网页端：
@@ -254,11 +254,11 @@ ssh orangepi 'cp ~/qbank/backups/config/Caddyfile.<时间戳> ~/qbank/config/Cad
   && systemctl --user restart qbank-caddy'
 ```
 
-若只是网页端文件有问题，可保留新 Caddy 配置，重新执行 `pnpm deploy:web`，或删除 `~/qbank/web` 让根路径返回 404；旧版桌面端、小程序和 API 不受影响。`qbank-auth` 升级前的目录保留为 `~/qbank/app/qbank-auth.pre-0.2.54-<时间戳>`。
+若只是网页端文件有问题，可保留新 Caddy 配置，重新执行 `pnpm deploy:web`，或删除 `~/qbank/web` 让根路径返回 404；旧版桌面端、小程序和 API 不受影响。`qbank-auth` 升级前的目录保留为 `~/qbank/app/qbank-auth.pre-0.2.55-<时间戳>`。
 
 ## 7. 迁移后的验收清单
 
-- [x] `https://qbank.acharrystar.top:8013/health` 返回 `qbank-auth 0.2.54` JSON
+- [x] `https://qbank.acharrystar.top:8013/health` 返回 `qbank-auth 0.2.55` JSON
 - [x] `/v1/catalog` 返回 v34/1229 与 v16/1141 两个题库
 - [x] `POST /v1/uploads` 返回 JSON `401 LOGIN_REQUIRED`，不再是无效 JSON
 - [x] `/download`、`/homework-timer/`、`/dormitory` 均 200

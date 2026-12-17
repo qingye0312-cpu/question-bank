@@ -1,6 +1,6 @@
 {
   "name": "qbank-auth-self-host",
-  "version": "0.2.54",
+  "version": "0.2.55",
   "private": true,
   "type": "commonjs",
   "main": "local-server.cjs",

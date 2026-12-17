@@ -193,6 +193,19 @@ function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission})
       touched++;continue;
      }
      if(!['verified','needs_review','unreviewed'].includes(change.status))deny(422,'REVIEW_INVALID','审核状态无效');
+     let answerValue=q.answer,answerChanged=false;
+     if(change.answer!==undefined){
+      if(q.type==='programming'){
+       if(change.answer!==null)deny(422,'REVIEW_INVALID','编程题答案必须为空');
+      }else if(q.type==='true_false'){
+       if(typeof change.answer!=='boolean')deny(422,'REVIEW_INVALID','判断题答案必须为 true 或 false');
+      }else{
+       if(!Array.isArray(change.answer)||change.answer.some(value=>typeof value!=='string'||!q.options.some(option=>option.key===value))
+        ||new Set(change.answer).size!==change.answer.length||(q.type==='single'?change.answer.length!==1:change.answer.length<2))
+        deny(422,'REVIEW_INVALID','选择题答案与选项不匹配');
+      }
+      answerValue=change.answer;answerChanged=true;
+     }
      const referenceUrl=typeof change.reference_url==='string'?change.reference_url.trim():'';
      if(referenceUrl&&(referenceUrl.length>2000||!/^https?:\/\/\S+$/i.test(referenceUrl)))deny(422,'REVIEW_INVALID','引用网页必须是 http/https 链接');
      const referenceTitle=typeof change.reference_title==='string'?change.reference_title.trim().replace(/\s+/g,' ').slice(0,120):'';
@@ -214,8 +227,8 @@ function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission})
        explanation=(prefix?`${prefix}\n\n`:'')+`官方核对依据：\n${line}`;
       }
      }
-     if(q.status===change.status&&q.explanation===explanation&&JSON.stringify(q.issues)===JSON.stringify(issues))continue;
-     q.status=change.status;q.explanation=explanation;q.issues=issues;
+     if(!answerChanged&&q.status===change.status&&q.explanation===explanation&&JSON.stringify(q.issues)===JSON.stringify(issues))continue;
+     q.answer=answerValue;q.status=change.status;q.explanation=explanation;q.issues=issues;
      q.base_revision=Number(q.base_revision||1)+1;q.updated_at=at;
      validateQuestion(q,next.name);
      if(!revised.includes(q.question_id))revised.push(q.question_id);
