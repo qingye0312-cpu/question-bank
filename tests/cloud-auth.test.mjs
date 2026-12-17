@@ -96,6 +96,19 @@ test('upload requires the current client version and rejects legacy or stale cli
   result = await s.call('POST', '/v1/uploads', confirmed(), token);
   assert.equal(result.status, 201);
 });
+test('upload accepts failed 0.2.34 drafts whose explanation already includes the audit URL', async () => {
+  const s = setup(), token = await s.login();
+  const seedQuestion = { ...JSON.parse(packet.payload), question_id: randomUUID(), stem: 'Inline audit URL baseline', status: 'verified' };
+  assert.equal((await s.call('POST', `/v1/banks/${bankId}/seed`, { base_revision: 0, questions: [seedQuestion] }, token)).status, 200);
+  const legacy = JSON.parse(fixture), q = JSON.parse(legacy.payload);
+  const url = /审核依据：(\S+)/.exec(q.explanation)[1];
+  q.explanation = `官方说明：${url}`;
+  legacy.payload = JSON.stringify(q);
+  legacy.sha256 = sha256(legacy.payload);
+  const result = await s.call('POST', '/v1/uploads', encodeUpload(JSON.stringify(legacy)), token);
+  assert.equal(result.status, 201, JSON.stringify(result.data));
+  assert.equal(result.data.receipt.status, 'merged');
+});
 
 test('disabled version sync cannot accept a submission into a pending queue',async()=>{
  const s=setup(),token=await s.login();s.env.QBANK_SYNC_ENABLED='false';

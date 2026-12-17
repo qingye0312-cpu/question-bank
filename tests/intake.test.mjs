@@ -31,6 +31,12 @@ test('intake requires a review webpage and preserves it in the saved explanation
  assert.equal(questionAuditUrl(q),reply.source_url);
  assert.match(q.explanation,/审核依据：https:\/\//);
  assert.equal(replyFromQuestion(q).source_url,reply.source_url);
+ const inline=toQuestion({...reply,explanation:`说明中已有链接 ${reply.source_url}`},'审核链接测试',id,'2026-10-15T00:00:00Z');
+ assert.match(inline.explanation,/审核依据：https:\/\//);
+ assert.equal(questionAuditUrl(inline),reply.source_url);
+ const olderDraft={...inline,explanation:`说明中已有链接 ${reply.source_url}`};
+ assert.equal(questionAuditUrl(olderDraft),reply.source_url);
+ assert.equal(replyFromQuestion(olderDraft).source_url,reply.source_url);
 });
 test('similar question detection blocks same or near-identical stems and options',()=>{
  const reordered={type:'single',stem:reply.stem,options:[reply.options[1],reply.options[0]]};

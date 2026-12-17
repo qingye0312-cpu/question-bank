@@ -21,8 +21,14 @@ function jsonBody(event, maxBytes) {
 }
 function validDate(value) { return typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value)); }
 function auditUrl(question) {
-  const match = /(?:^|\n)\s*审核依据\s*[：:]\s*(https?:\/\/\S+)/.exec(question.explanation || '');
-  return match ? match[1] : '';
+  const explanation = question.explanation || '';
+  const match = /(?:^|\n)\s*审核依据\s*[：:]\s*(https?:\/\/\S+)/.exec(explanation);
+  if (match) return match[1];
+  // Some 0.2.34 drafts already contained the source URL in their explanation,
+  // so the client did not append the labelled line. Recover that URL when the
+  // frozen upload package is retried.
+  const bare = /https?:\/\/\S+/.exec(explanation);
+  return bare ? bare[0] : '';
 }
 
 function decodeUpload(envelope, parseDelta, parseModelReply) {

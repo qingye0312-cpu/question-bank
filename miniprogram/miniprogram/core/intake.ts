@@ -35,7 +35,14 @@ export function questionAuditUrl(q: {sources?: Record<string, unknown>[]; explan
     }
   }
   const found = /(?:^|\n)\s*审核依据\s*[：:]\s*(https?:\/\/\S+)/.exec(q.explanation || '');
-  return found && isAuditWebUrl(found[1]) ? found[1] : '';
+  if (found && isAuditWebUrl(found[1])) return found[1];
+  // Older drafts can already mention the audit URL in the explanation without
+  // the labelled line that toQuestion normally appends. Keep those drafts
+  // readable and uploadable instead of losing their recorded source link.
+  for (const candidate of (q.explanation || '').match(/https?:\/\/\S+/g) || []) {
+    if (isAuditWebUrl(candidate)) return candidate;
+  }
+  return '';
 }
 export function intakeMetadata(value:Partial<IntakeMetadata>={}):IntakeMetadata {
  const metadata={chapter:'',tags:[],difficulty:'',applicable_version:'',external_id:'',...value};
@@ -282,7 +289,8 @@ export function findSimilarQuestion<T extends SimilarQuestion>(candidate: Simila
 export function toQuestion(reply: ModelReply, bank: string, id: () => string, at: string): IntakeQuestion {
   const sourceUrl = (reply.source_url || '').trim();
   const baseExplanation = reply.explanation.trim();
-  const explanation = sourceUrl && !baseExplanation.includes(sourceUrl)
+  const labelled = /(?:^|\n)\s*审核依据\s*[：:]\s*(https?:\/\/\S+)/.exec(baseExplanation);
+  const explanation = sourceUrl && (!labelled || labelled[1] !== sourceUrl)
     ? (baseExplanation ? `${baseExplanation}\n\n审核依据：${sourceUrl}` : `审核依据：${sourceUrl}`) : baseExplanation;
   return {schema_version:'1.1', question_id:id(), base_revision:1, recorded_at:at, recorded_at_source:'local',updated_at:at,type:reply.type, stem:reply.stem,
     options:reply.options.map(o => ({...o, option_id:id()})), answer:reply.answer, bank, external_id:'',
