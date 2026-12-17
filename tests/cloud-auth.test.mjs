@@ -109,6 +109,24 @@ test('upload accepts failed 0.2.34 drafts whose explanation already includes the
   assert.equal(result.status, 201, JSON.stringify(result.data));
   assert.equal(result.data.receipt.status, 'merged');
 });
+test('temporary legacy review accepts an old client without source_url and then expires', async () => {
+  const s = setup(), token = await s.login();
+  const seedQuestion = { ...JSON.parse(packet.payload), question_id: randomUUID(), stem: 'Legacy review baseline', status: 'verified' };
+  assert.equal((await s.call('POST', `/v1/banks/${bankId}/seed`, { base_revision: 0, questions: [seedQuestion] }, token)).status, 200);
+  s.env.QBANK_LEGACY_UPLOAD_REVIEW_UNTIL = String(Date.now() + 60_000);
+  const legacy = JSON.parse(fixture), q = JSON.parse(legacy.payload);
+  q.explanation = '旧版提示词录入，没有审核依据网页链接。';
+  q.issues = ['旧版提示词录入'];
+  legacy.payload = JSON.stringify(q);
+  legacy.sha256 = sha256(legacy.payload);
+  const oldClient = encodeUpload(JSON.stringify(legacy));
+  delete oldClient.version;
+  const accepted = await s.call('POST', '/v1/uploads', oldClient, token);
+  assert.equal(accepted.status, 201, JSON.stringify(accepted.data));
+  assert.equal(accepted.data.merge.added_count, 1);
+  s.env.QBANK_LEGACY_UPLOAD_REVIEW_UNTIL = '1';
+  assert.equal((await s.call('POST', '/v1/uploads', oldClient, token)).status, 422);
+});
 
 test('disabled version sync cannot accept a submission into a pending queue',async()=>{
  const s=setup(),token=await s.login();s.env.QBANK_SYNC_ENABLED='false';

@@ -406,11 +406,14 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
         ||body.format!=='qbank-confirmed-upload-1'
         ||body.status_mode!==undefined&&!['preserve','verified'].includes(body.status_mode)
         ||body.note!==undefined&&(typeof body.note!=='string'||body.note.length>500))fail(422,'CONFIRMATION_INVALID','上传必须使用当前确认包格式');
-      if(typeof body.version!=='string'||!CLIENT_VERSION.test(body.version))fail(422,'CLIENT_VERSION_REQUIRED','上传必须携带客户端版本号');
-      if(!config.latestClientVersion)fail(503,'CLIENT_VERSION_UNAVAILABLE','暂时无法确认最新客户端版本，请稍后重试');
-      if(body.version!==config.latestClientVersion)fail(426,'CLIENT_VERSION_OUTDATED',`当前客户端版本 v${body.version} 不是最新版，请更新到 v${config.latestClientVersion} 后再提交题目`);
+      if(!config.allowLegacyUploadReview){
+        if(typeof body.version!=='string'||!CLIENT_VERSION.test(body.version))fail(422,'CLIENT_VERSION_REQUIRED','上传必须携带客户端版本号');
+        if(!config.latestClientVersion)fail(503,'CLIENT_VERSION_UNAVAILABLE','暂时无法确认最新客户端版本，请稍后重试');
+        if(body.version!==config.latestClientVersion)fail(426,'CLIENT_VERSION_OUTDATED',`当前客户端版本 v${body.version} 不是最新版，请更新到 v${config.latestClientVersion} 后再提交题目`);
+      }
       const note=typeof body.note==='string'?body.note.trim():'';
-      const { delta, envelope } = decodeUpload(body.package, parseDelta, parseModelReply);
+      const { delta, envelope } = decodeUpload(body.package, parseDelta, parseModelReply,
+        { allowMissingSourceUrl: config.allowLegacyUploadReview });
       if (!auth.capabilities?.includes('maintainer:manage')&&!auth.grants[delta.bank_id]?.includes('upload')) fail(403, 'BANK_FORBIDDEN', '没有此题库的上传权限');
       if (config.banks.find(b => b.bank_id === delta.bank_id)?.name !== delta.name)
         fail(422, 'BANK_NAME_MISMATCH', '题库名称与云端目录不一致，请先同步题库信息');

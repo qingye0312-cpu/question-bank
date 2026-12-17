@@ -31,7 +31,7 @@ function auditUrl(question) {
   return bare ? bare[0] : '';
 }
 
-function decodeUpload(envelope, parseDelta, parseModelReply) {
+function decodeUpload(envelope, parseDelta, parseModelReply, options = {}) {
   if (!exact(envelope, ['format', 'encoding', 'uncompressed_size', 'sha256', 'data'])
     || envelope.format !== 'qbank-upload-1' || envelope.encoding !== 'gzip+base64'
     || !HASH.test(envelope.sha256) || !Number.isSafeInteger(envelope.uncompressed_size)
@@ -62,7 +62,8 @@ function decodeUpload(envelope, parseDelta, parseModelReply) {
       fail(422, 'QUESTION_INVALID', '模型名称、版本和录入时间记录不完整');
     try { if (q.type !== 'programming') parseModelReply(JSON.stringify({ format: 'qbank-photo-question-1', type: q.type, stem: q.stem,
       options: q.options.map(({ key, content }) => ({ key, content })), answer: q.answer, explanation: q.explanation,
-      source_url: auditUrl(q), model: source.model, answer_origin: source.answer_origin, warnings: source.warnings })); }
+      source_url: auditUrl(q), model: source.model, answer_origin: source.answer_origin, warnings: source.warnings }),
+      { allowMissingSourceUrl: options.allowMissingSourceUrl === true }); }
     catch { fail(422, 'QUESTION_INVALID', '题目或模型来源记录校验失败'); }
   }
   // Normalize compression server-side: the stored package never contains extra gzip members/trailing data.

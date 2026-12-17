@@ -31,9 +31,11 @@ function loadConfig(env) {
       if (typeof latest?.version === 'string' && /^\d+\.\d+\.\d+$/.test(latest.version)) latestClientVersion = latest.version;
     } catch { /* Upload checks report an unavailable version explicitly. */ }
   }
+  const legacyUploadReviewUntil = Number(env.QBANK_LEGACY_UPLOAD_REVIEW_UNTIL || 0);
+  const allowLegacyUploadReview = Number.isFinite(legacyUploadReviewUntil) && legacyUploadReviewUntil > Date.now();
   return { banks, origins, maintainers, creators, syncEnabled: env.QBANK_SYNC_ENABLED === 'true', appId: env.QBANK_TOKEN_ISSUER || 'qbank-selfhosted-v1',
     sessionSecret: env.QBANK_SESSION_SECRET || '', authVersion: env.QBANK_AUTH_VERSION || '1',
-    uploadsEnabled: env.QBANK_UPLOAD_ENABLED === 'true', latestClientVersion };
+    uploadsEnabled: env.QBANK_UPLOAD_ENABLED === 'true', latestClientVersion, allowLegacyUploadReview };
 }
 function authChecks(config) {
   // Public diagnostics contain only fixed status labels, never environment values.
