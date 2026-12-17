@@ -20,6 +20,10 @@ function jsonBody(event, maxBytes) {
   try { return JSON.parse(text); } catch { fail(400, 'JSON_INVALID', '请求不是有效 JSON'); }
 }
 function validDate(value) { return typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value)); }
+function auditUrl(question) {
+  const match = /(?:^|\n)\s*审核依据\s*[：:]\s*(https?:\/\/\S+)/.exec(question.explanation || '');
+  return match ? match[1] : '';
+}
 
 function decodeUpload(envelope, parseDelta, parseModelReply) {
   if (!exact(envelope, ['format', 'encoding', 'uncompressed_size', 'sha256', 'data'])
@@ -52,7 +56,7 @@ function decodeUpload(envelope, parseDelta, parseModelReply) {
       fail(422, 'QUESTION_INVALID', '模型名称、版本和录入时间记录不完整');
     try { if (q.type !== 'programming') parseModelReply(JSON.stringify({ format: 'qbank-photo-question-1', type: q.type, stem: q.stem,
       options: q.options.map(({ key, content }) => ({ key, content })), answer: q.answer, explanation: q.explanation,
-      model: source.model, answer_origin: source.answer_origin, warnings: source.warnings })); }
+      source_url: auditUrl(q), model: source.model, answer_origin: source.answer_origin, warnings: source.warnings })); }
     catch { fail(422, 'QUESTION_INVALID', '题目或模型来源记录校验失败'); }
   }
   // Normalize compression server-side: the stored package never contains extra gzip members/trailing data.

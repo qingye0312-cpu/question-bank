@@ -20,7 +20,7 @@ fn setup() -> (tempfile::TempDir, Store, String) {
     (dir, store, bank)
 }
 fn reply(stem: &str) -> Value {
-    json!({"format":"qbank-photo-question-1","type":"single","stem":stem,"options":[{"key":"A","content":"一"},{"key":"B","content":"二"}],"answer":["A"],"answer_origin":"inferred","explanation":"解析","model":{"name":"test","version":"1","version_source":"user"},"warnings":[]})
+    json!({"format":"qbank-photo-question-1","type":"single","stem":stem,"options":[{"key":"A","content":"一"},{"key":"B","content":"二"}],"answer":["A"],"answer_origin":"inferred","explanation":"解析","source_url":"https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state","model":{"name":"test","version":"1","version_source":"user"},"warnings":[]})
 }
 fn draft(store: &Store, bank: &str) -> Value {
     let r = reply("副本专属草稿");

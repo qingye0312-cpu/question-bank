@@ -77,8 +77,43 @@ struct Reply {
     answer: Value,
     answer_origin: String,
     explanation: String,
+    source_url: String,
     model: Model,
     warnings: Vec<String>,
+}
+fn valid_audit_url(value: &str) -> bool {
+    let text = value.trim();
+    if text.is_empty() || text.chars().count() > 2048 || text.chars().any(char::is_whitespace) {
+        return false;
+    }
+    reqwest::Url::parse(text).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.host_str().is_some_and(|host| host.contains('.'))
+    })
+}
+pub fn question_audit_url(q: &Question) -> String {
+    for source in &q.sources {
+        for key in ["source_url", "url", "link", "href"] {
+            if let Some(value) = source.get(key).and_then(Value::as_str) {
+                if valid_audit_url(value) {
+                    return value.trim().to_string();
+                }
+            }
+        }
+    }
+    for line in q.explanation.lines() {
+        let line = line.trim();
+        let value = line
+            .strip_prefix("审核依据：")
+            .or_else(|| line.strip_prefix("审核依据:"));
+        if let Some(value) = value {
+            let value = value.trim();
+            if valid_audit_url(value) {
+                return value.to_string();
+            }
+        }
+    }
+    String::new()
 }
 pub fn parse_reply(text: &str) -> Result<Question> {
     if text.len() > 1_000_000 {
@@ -113,6 +148,9 @@ pub fn parse_reply(text: &str) -> Result<Question> {
     {
         return Err("请保留实际模型名称和版本，无法确认时填未知".into());
     }
+    if !valid_audit_url(&r.source_url) {
+        return Err("缺少审核依据网页链接：source_url 必须是 http(s) 网页地址（这道题选项的依据），否则不能进入待上传".into());
+    }
     if r.options
         .iter()
         .map(|o| clean(&o.content))
@@ -128,10 +166,19 @@ pub fn parse_reply(text: &str) -> Result<Question> {
     {
         return Err("请补全看不清的题目内容后再录入".into());
     }
+    let source_url = r.source_url.trim().to_string();
+    let base_explanation = r.explanation.trim();
+    let explanation = if base_explanation.is_empty() {
+        format!("审核依据：{source_url}")
+    } else if base_explanation.contains(&source_url) {
+        base_explanation.to_string()
+    } else {
+        format!("{base_explanation}\n\n审核依据：{source_url}")
+    };
     let mut q: Question = serde_json::from_value(json!({
         "type":r.kind.ok_or("题型未确定")?,"stem":r.stem,
         "options":r.options.into_iter().map(|o|json!({"key":o.key,"content":o.content})).collect::<Vec<_>>(),
-        "answer":r.answer,"explanation":r.explanation,"issues":r.warnings,
+        "answer":r.answer,"explanation":explanation,"issues":r.warnings,
         "source_note":format!("{} · {} / {}",if r.warnings.iter().any(|w|w=="录入者已人工修改，请复核答案；模型信息仅记录原始作答来源。") {"人工修改，原始模型"} else {"大模型作答"},r.model.name,r.model.version),
         "sources":[{"kind":"model_reply","model":r.model,"answer_origin":r.answer_origin,"warnings":r.warnings,"recorded_at":now()}]
     })).map_err(err)?;

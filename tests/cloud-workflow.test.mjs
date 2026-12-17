@@ -81,7 +81,8 @@ test('a package built by the web intake is accepted by the real upload and merge
   const text=JSON.stringify({
     format:'qbank-photo-question-1',type:'single',stem:'网页构建包验收题',
     options:[{key:'A',content:'选项 A'},{key:'B',content:'选项 B'}],answer:['A'],answer_origin:'inferred',
-    explanation:'网页构建包解析',model:{name:'验收模型',version:'1.0',version_source:'user'},warnings:[],
+    explanation:'网页构建包解析',source_url:'https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state',
+    model:{name:'验收模型',version:'1.0',version_source:'user'},warnings:[],
   });
   const built=buildConfirmedUpload({bank_id:id,name:delta.name},text);
   const response=await s.call('POST','/v1/uploads',built.body,token);
@@ -175,7 +176,7 @@ test('same batch is idempotent, bad content never partially merges, and old vers
 });
 
 test('question validation remains strict while direct merge has no review queue',()=>{
-  const reply={format:'qbank-photo-question-1',type:'single',stem:'Test',options:[{key:'A',content:'one'},{key:'B',content:'two'}],answer:['A'],answer_origin:'inferred',explanation:'',warnings:[],model:{name:'test',version:'1',version_source:'user'}};
+  const reply={format:'qbank-photo-question-1',type:'single',stem:'Test',options:[{key:'A',content:'one'},{key:'B',content:'two'}],answer:['A'],answer_origin:'inferred',explanation:'',source_url:'https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state',warnings:[],model:{name:'test',version:'1',version_source:'user'}};
   assert.throws(()=>parseModelReply(JSON.stringify({...reply,answer:['C']})));
   assert.throws(()=>validateStandardQuestion({...questions[0],status:'queued'},delta.name));
 });

@@ -9,7 +9,7 @@ fn setup() -> (tempfile::TempDir, Store) {
     (dir, s)
 }
 fn reply() -> Value {
-    json!({"format":"qbank-photo-question-1","type":"single","stem":"此 API 返回什么？","options":[{"key":"A","content":"中文 🧪"},{"key":"B","content":"字符串 \"A\""}],"answer":["B"],"answer_origin":"inferred","explanation":"测试作答依据。","model":{"name":"测试模型","version":"test-1","version_source":"user"},"warnings":[]})
+    json!({"format":"qbank-photo-question-1","type":"single","stem":"此 API 返回什么？","options":[{"key":"A","content":"中文 🧪"},{"key":"B","content":"字符串 \"A\""}],"answer":["B"],"answer_origin":"inferred","explanation":"测试作答依据。","source_url":"https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state","model":{"name":"测试模型","version":"test-1","version_source":"user"},"warnings":[]})
 }
 #[test]
 fn parse_model_reply_rejects_incomplete_or_unexpected_content() {
@@ -19,6 +19,8 @@ fn parse_model_reply_rejects_incomplete_or_unexpected_content() {
         ("answer", Value::Null),
         ("answer", json!(["C"])),
         ("photo", json!("https://example.com/image.png")),
+        ("source_url", Value::Null),
+        ("source_url", json!("ftp://example.com/source")),
         ("type", Value::Null),
         ("model", json!({"name":"x"})),
         ("stem", json!("【看不清】")),
@@ -27,6 +29,11 @@ fn parse_model_reply_rejects_incomplete_or_unexpected_content() {
         r[key] = value;
         assert!(intake::parse_reply(&r.to_string()).is_err(), "{key}");
     }
+    let mut missing = reply();
+    missing.as_object_mut().unwrap().remove("source_url");
+    assert!(intake::parse_reply(&missing.to_string()).is_err());
+    let parsed = intake::parse_reply(&text).unwrap();
+    assert!(parsed.explanation.contains("审核依据：https://"));
 }
 #[test]
 fn local_intake_remaps_choices_deduplicates_and_preserves_readonly_originals() {

@@ -43,7 +43,7 @@ fn from_question(bank: &str, q: &Question, submission: &str) -> Value {
         .map(|s| s["model"].clone())
         .filter(|s| s.is_object())
         .unwrap_or(json!({"name":"未知","version":"未知","version_source":"unknown"}));
-    let reply = json!({"format":"qbank-photo-question-1","type":q.kind,"stem":q.stem,"options":q.options.iter().map(|o|json!({"key":o.key,"content":o.content})).collect::<Vec<_>>(),"answer":q.answer,"answer_origin":"inferred","explanation":q.explanation,"model":model,"warnings":q.issues});
+    let reply = json!({"format":"qbank-photo-question-1","type":q.kind,"stem":q.stem,"options":q.options.iter().map(|o|json!({"key":o.key,"content":o.content})).collect::<Vec<_>>(),"answer":q.answer,"answer_origin":"inferred","explanation":q.explanation,"source_url":intake::question_audit_url(q),"model":model,"warnings":q.issues});
     let raw = reply.to_string();
     json!({"id":q.question_id,"bankId":bank,"revision":1,"recordedAt":q.recorded_at.clone().unwrap_or_default(),"updatedAt":q.updated_at.clone().unwrap_or_else(now),"raw":raw,"original":raw,"reply":reply,"metadata":{"chapter":q.chapter,"tags":q.tags,"difficulty":q.difficulty,"applicable_version":q.applicable_version,"external_id":q.external_id},"sourceIssues":[],"issues":[],"removed":false,"submissionId":submission,"question":q})
 }

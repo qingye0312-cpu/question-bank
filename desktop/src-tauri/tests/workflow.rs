@@ -19,7 +19,7 @@ fn question(stem: &str) -> Question {
     q
 }
 fn reply() -> String {
-    json!({"format":"qbank-photo-question-1","type":"single","stem":"本地新增","options":[{"key":"A","content":"中文"},{"key":"B","content":"English"}],"answer":["B"],"answer_origin":"inferred","explanation":"测试","model":{"name":"Test","version":"1","version_source":"user"},"warnings":[]}).to_string()
+    json!({"format":"qbank-photo-question-1","type":"single","stem":"本地新增","options":[{"key":"A","content":"中文"},{"key":"B","content":"English"}],"answer":["B"],"answer_origin":"inferred","explanation":"测试","source_url":"https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state","model":{"name":"Test","version":"1","version_source":"user"},"warnings":[]}).to_string()
 }
 #[test]
 fn consistent_backup_restores_wal_content_and_preserves_failed_restore() {

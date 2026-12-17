@@ -7,7 +7,7 @@ fn setup() -> (tempfile::TempDir, Store, String) {
     (d, s, b)
 }
 fn draft(bank: &str, stem: &str) -> Value {
-    let reply = json!({"format":"qbank-photo-question-1","type":"single","stem":stem,"options":[{"key":"A","content":"一"},{"key":"B","content":"二"}],"answer":["A"],"answer_origin":"inferred","explanation":"解析","model":{"name":"test","version":"1","version_source":"user"},"warnings":[]});
+    let reply = json!({"format":"qbank-photo-question-1","type":"single","stem":stem,"options":[{"key":"A","content":"一"},{"key":"B","content":"二"}],"answer":["A"],"answer_origin":"inferred","explanation":"解析","source_url":"https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state","model":{"name":"test","version":"1","version_source":"user"},"warnings":[]});
     json!({"id":uid(),"bankId":bank,"revision":1,"recordedAt":"2020-01-01T00:00:00Z","updatedAt":"2020-01-01T00:00:00Z","raw":reply.to_string(),"original":reply.to_string(),"reply":reply,"metadata":{"chapter":"","tags":[],"difficulty":"","external_id":"","applicable_version":""},"sourceIssues":[],"issues":[],"removed":false,"submissionId":""})
 }
 fn expected(rows: &[Value]) -> Value {

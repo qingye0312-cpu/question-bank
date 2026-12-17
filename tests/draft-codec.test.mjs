@@ -7,7 +7,7 @@ import {packText,unpackText} from '../desktop/shared/codec.ts';
 import {newDraft,pasteDraft,reviseDraft,DraftAutosave,migrationId} from '../desktop/shared/draft.ts';
 import {failedJob,UploadError} from '../desktop/shared/queue.ts';
 const nodeCodec=createRequire(import.meta.url)('../cloud/qbank-auth/codec.cjs');
-const reply={format:'qbank-photo-question-1',type:'single',stem:'题干',options:[{key:'A',content:'一'},{key:'B',content:'二'}],answer:['A'],answer_origin:'inferred',explanation:'解析',model:{name:'test',version:'1',version_source:'user'},warnings:[]};
+const reply={format:'qbank-photo-question-1',type:'single',stem:'题干',options:[{key:'A',content:'一'},{key:'B',content:'二'}],answer:['A'],answer_origin:'inferred',explanation:'解析',source_url:'https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state',model:{name:'test',version:'1',version_source:'user'},warnings:[]};
 test('cloud gzip+Base64 is cross-runtime, bounded and detects size, hash, CRC and UTF-8 corruption',()=>{
  for(const text of ['中文 🧪 𠮷',JSON.stringify({questions:Array.from({length:200},()=>reply)})]){
   assert.equal(unpackText(nodeCodec.packText(text)),text);assert.equal(nodeCodec.unpackText(packText(text)),text);

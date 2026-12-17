@@ -46,7 +46,7 @@ Page({
  onRemove(e:WechatMiniprogram.TouchEvent){void this.run(()=>controller!.remove(e.currentTarget.dataset.id))},
  onMore(){this.setData({more:!this.data.more})},onTools(){const tools=!this.data.tools;this.setData({tools});if(tools)void this.prepareExportFile(exportSignature)},
  onField(e:WechatMiniprogram.Input){const r=controller?.current?.reply;if(!r||this.data.locked||this.data.busy)return;const key=e.currentTarget.dataset.field,v=e.detail.value;
-  if(key==='stem'||key==='explanation')controller!.change({reply:{...r,[key]:v}});
+  if(key==='stem'||key==='explanation'||key==='source_url')controller!.change({reply:{...r,[key]:v}});
   else if(key==='name'||key==='version')controller!.change({reply:{...r,model:{...r.model,[key]:v}}});
   else if(key==='warnings')controller!.change({reply:{...r,warnings:v.split('\n').filter(Boolean)}});
   else if(key==='option')controller!.change({reply:{...r,options:r.options.map((o,i)=>i===Number(e.currentTarget.dataset.index)?{...o,content:v}:o)}});

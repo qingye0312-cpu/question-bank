@@ -47,6 +47,17 @@ test('the web detail has no copy action and intake reuses desktop validation', (
   assert.match(upload, /qbank-upload-1/);
   assert.match(upload, /validateStandardQuestion/);
 });
+test('web intake requires an audit link and blocks near-identical questions before the batch', () => {
+  const intake = read('web/src/IntakeDialog.tsx');
+  const prompt = read('templates/大模型拍照识题_单题输出提示词_v1_草案.txt');
+  assert.match(intake, /findSimilarQuestion/);
+  assert.match(intake, /已阻止进入待上传/);
+  assert.match(intake, /清除内容/);
+  assert.match(intake, /source_url/);
+  assert.match(prompt, /source_url/);
+  assert.match(prompt, /审核网页链接/);
+  assert.match(prompt, /直接拒绝进入待上传/);
+});
 
 test('the web stylesheet keeps a single-column mobile layout with safe areas and 16px controls', () => {
   const css = read('web/src/styles.css');

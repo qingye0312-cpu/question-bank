@@ -5,10 +5,12 @@ import {
 import type {CloudManifest} from '../../desktop/shared/sync';
 import {MODEL_PROMPT} from '../../desktop/src/generated/client-assets';
 import {
-  identityKey, parseModelReply, type IntakeQuestion, type ModelReply,
+  findSimilarQuestion, identityKey, parseModelReply,
+  type IntakeQuestion, type ModelReply, type SimilarQuestion, type SimilarityMatch,
 } from '../../desktop/shared/intake';
 import {typeNames} from '../../miniprogram/miniprogram/core/search';
 import {ApiError, request} from './api';
+import {loadBank} from './bank';
 import {buildConfirmedUploadBatch, newId, type ConfirmedUpload} from './intake-upload';
 import {authed, type Access} from './session';
 
@@ -31,6 +33,9 @@ type Phase = 'edit' | 'uploading' | 'success' | 'error';
 type Stage = 'wait' | 'send' | 'merge' | 'done';
 
 type BatchItem = {id: string; text: string; reply: ModelReply; addedAt: string};
+type DuplicateCandidate = SimilarQuestion & {
+  question_id?: string; external_id?: string; origin: '题库' | '待上传批次'; index?: number;
+};
 
 type Uploaded = {
   receipt: Receipt;
@@ -118,6 +123,26 @@ function writeBatch(bankId: string, items: BatchItem[]): boolean {
   }
 }
 
+function findDuplicate(reply: ModelReply, batch: BatchItem[], bankQuestions: DuplicateCandidate[] | null): SimilarityMatch<DuplicateCandidate> | null {
+  const pending: DuplicateCandidate[] = batch.map((item, index) => ({
+    ...item.reply, origin: '待上传批次', index,
+  }));
+  const fromBank = bankQuestions ? findSimilarQuestion(reply, bankQuestions) : null;
+  const fromBatch = findSimilarQuestion(reply, pending);
+  if (!fromBank) return fromBatch;
+  if (!fromBatch) return fromBank;
+  return fromBank.similarity >= fromBatch.similarity ? fromBank : fromBatch;
+}
+
+function duplicateMessage(match: SimilarityMatch<DuplicateCandidate>): string {
+  const item = match.item;
+  const where = item.origin === '待上传批次'
+    ? `待上传批次第 ${(item.index || 0) + 1} 题`
+    : `题库已有题${item.external_id ? ` ${item.external_id}` : ''}`;
+  const optionPercent = match.optionsComparable ? `，选项相似度 ${Math.round(match.optionSimilarity * 100)}%` : '';
+  return `疑似重复：与${where}高度相似（题干相似度 ${Math.round(match.stemSimilarity * 100)}%${optionPercent}）。已阻止进入待上传；请修改或清除内容。`;
+}
+
 export function IntakeDialog({closing = false, access, catalog, currentBankId, onClose, onUploaded, onExclusiveChange, onOpenPendingReview}: {
   closing?: boolean;
   access: Access | undefined;
@@ -151,10 +176,38 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
   const [uploadError, setUploadError] = useState('');
   const [retryable, setRetryable] = useState(false);
   const [conflicts, setConflicts] = useState<UploadConflict[]>([]);
+  const [bankQuestions, setBankQuestions] = useState<DuplicateCandidate[] | null>(null);
+  const [bankQuestionsError, setBankQuestionsError] = useState('');
   const textarea = useRef<HTMLTextAreaElement>(null);
   const uploading = useRef(false);
 
   const bank = banks.find(item => item.bank_id === bankId);
+
+  useEffect(() => {
+    let cancelled = false;
+    setBankQuestions(null);
+    setBankQuestionsError('');
+    const manifest = catalog.find(item => item.bank_id === bankId);
+    if (!manifest) {
+      setBankQuestionsError('找不到目标题库，无法加载查重数据');
+      return;
+    }
+    void loadBank(manifest).then(({bank: loadedBank}) => {
+      if (cancelled) return;
+      const questions: DuplicateCandidate[] = [];
+      for (let index = 0; index < loadedBank.count; index += 1) {
+        const question = loadedBank.question(index);
+        questions.push({
+          origin: '题库', question_id: question.question_id, external_id: question.external_id,
+          type: question.type, stem: question.stem, options: question.options,
+        });
+      }
+      setBankQuestions(questions);
+    }).catch(error => {
+      if (!cancelled) setBankQuestionsError(error instanceof Error ? error.message : String(error));
+    });
+    return () => { cancelled = true; };
+  }, [bankId, catalog]);
 
   useEffect(() => {
     if (!banks.length || banks.some(item => item.bank_id === bankId)) return;
@@ -173,6 +226,16 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
     return () => window.removeEventListener('beforeunload', guard);
   }, [phase]);
 
+  const liveCheck = useMemo(() => {
+    if (!text.trim()) return {reply: null as ModelReply | null, error: ''};
+    try {
+      return {reply: parseModelReply(text), error: ''};
+    } catch (error) {
+      return {reply: null as ModelReply | null, error: error instanceof Error ? error.message : String(error)};
+    }
+  }, [text]);
+  const duplicate = useMemo(() => liveCheck.reply ? findDuplicate(liveCheck.reply, batch, bankQuestions) : null, [liveCheck.reply, batch, bankQuestions]);
+
   function focusEditor() {
     window.setTimeout(() => textarea.current?.focus(), 0);
   }
@@ -189,6 +252,15 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
     setPending(null);
   }
 
+  function clearContent() {
+    if (busy) return;
+    setText('');
+    setReply(null);
+    setParsedFrom('');
+    setMessage('已清除当前粘贴内容。');
+    focusEditor();
+  }
+
   function parseOnly() {
     if (busy) return;
     setBusy('parse');
@@ -197,7 +269,12 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
       const value = parseModelReply(text);
       setReply(value);
       setParsedFrom(text);
-      setMessage('校验通过，可以加入本地上传批次。');
+      const hit = findDuplicate(value, batch, bankQuestions);
+      setMessage(hit
+        ? duplicateMessage(hit)
+        : bankQuestions === null
+          ? (bankQuestionsError ? `校验通过，但题库查重数据加载失败：${bankQuestionsError}` : '校验通过，题库查重数据尚未加载完成，暂不能加入待上传。')
+          : '校验通过，可以加入本地上传批次。');
     } catch (error) {
       setReply(null);
       setParsedFrom('');
@@ -216,13 +293,19 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
       setMessage(error instanceof Error ? error.message : String(error));
       return;
     }
-    if (batch.length >= MAX_BATCH) {
-      setMessage(`单次最多 ${MAX_BATCH} 题，请先上传当前批次。`);
+    if (bankQuestions === null) {
+      setMessage(bankQuestionsError
+        ? `题库查重数据加载失败：${bankQuestionsError}。为避免漏检，暂不能加入待上传。`
+        : '题库查重数据仍在加载，请稍候再试。');
       return;
     }
-    const key = identityKey(value);
-    if (batch.some(item => identityKey(item.reply) === key)) {
-      setMessage('批次里已有相同题干和选项的题目，请先移除或修改后再加入。');
+    const hit = findDuplicate(value, batch, bankQuestions);
+    if (hit) {
+      setMessage(duplicateMessage(hit));
+      return;
+    }
+    if (batch.length >= MAX_BATCH) {
+      setMessage(`单次最多 ${MAX_BATCH} 题，请先上传当前批次。`);
       return;
     }
     const next = [...batch, {id: newId(), text, reply: value, addedAt: new Date().toISOString()}];
@@ -458,15 +541,26 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
           <div className="intake-json">
             <div className="intake-json-head">
               <span>模型返回的 JSON</span>
-              <button className="intake-copy-prompt" type="button" disabled={!!busy} onClick={() => void copyPrompt()}>
-                {promptCopied ? <Check size={14}/> : <Copy size={14}/>}{promptCopied ? '已复制提示词' : '复制提示词'}
-              </button>
+              <div className="intake-json-actions">
+                <button className="intake-clear-content" type="button" disabled={!!busy || !text} onClick={clearContent}>清除内容</button>
+                <button className="intake-copy-prompt" type="button" disabled={!!busy} onClick={() => void copyPrompt()}>
+                  {promptCopied ? <Check size={14}/> : <Copy size={14}/>}{promptCopied ? '已复制提示词' : '复制提示词'}
+                </button>
+              </div>
             </div>
             <textarea ref={textarea} value={text} onChange={event => {
               setText(event.target.value);
               setMessage('');
               if (parsedFrom !== event.target.value) setReply(null);
-            }} rows={8} spellCheck={false} disabled={!!busy} placeholder={'粘贴单题 JSON，支持带 ```json 代码块。\n\n格式：format / type / stem / options / answer / answer_origin / explanation / model / warnings'}/>
+            }} rows={8} spellCheck={false} disabled={!!busy} placeholder={'粘贴单题 JSON，支持带 ```json 代码块。\n\n格式：format / type / stem / options / answer / answer_origin / explanation / source_url / model / warnings'}/>
+            {liveCheck.error && text.trim() && (text.trim().endsWith('}') || text.trim().endsWith('```')) && <p className="intake-json-error" role="alert">{liveCheck.error}</p>}
+            {duplicate && <div className="intake-duplicate-warning" role="alert">
+              <AlertTriangle size={16}/>
+              <div><b>检测到高度相似题目，已阻止进入待上传</b><p>{duplicateMessage(duplicate)} 匹配：{duplicate.item.stem.slice(0, 90)}</p></div>
+              <button type="button" className="text-button" onClick={clearContent}>清除内容</button>
+            </div>}
+            {!bankQuestions && !bankQuestionsError && <p className="intake-note">正在加载目标题库的查重数据…</p>}
+            {bankQuestionsError && <p className="intake-json-error" role="alert">题库查重数据加载失败：{bankQuestionsError}。为避免漏检，暂不能加入待上传。</p>}
           </div>
 
           <details className="intake-format">
@@ -487,6 +581,7 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
   "answer": ["A"],
   "answer_origin": "inferred",
   "explanation": "解析",
+  "source_url": "https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state",
   "model": {"name": "模型名", "version": "版本", "version_source": "user"},
   "warnings": []
 }`}</pre>
@@ -501,6 +596,7 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
             {reply.options.length > 0 && <ol>{reply.options.map(option => <li key={option.key} className={Array.isArray(reply.answer) && reply.answer.includes(option.key) ? 'correct' : ''}>{option.key}. {option.content}</li>)}</ol>}
             <p className="intake-answer">答案：{replyAnswer(reply)}</p>
             {reply.explanation && <p className="intake-explanation">{reply.explanation}</p>}
+            {reply.source_url && <p className="intake-source-link">审核依据：<a href={reply.source_url} target="_blank" rel="noreferrer noopener">{reply.source_url}</a></p>}
             {reply.warnings.length > 0 && <p className="intake-warning">模型提示：{reply.warnings.join('；')}</p>}
           </section>}
 
@@ -527,7 +623,7 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
         <div className="intake-footer">
           <div className="intake-actions intake-actions-three">
             <button type="button" disabled={!!busy || !text.trim() || !bank} onClick={parseOnly}>{busy === 'parse' ? '正在校验…' : '校验内容'}</button>
-            <button type="button" disabled={!!busy || !text.trim() || !bank} onClick={addToBatch}>加入批次</button>
+            <button type="button" disabled={!!busy || !text.trim() || !bank || !!duplicate || bankQuestions === null} onClick={addToBatch}>加入批次</button>
             <button className="primary" type="button" disabled={!!busy || !batch.length || !bank} onClick={() => void startUpload()}>全部上传（{batch.length} 题）</button>
           </div>
           {message && <p className={`intake-message ${/^(已加入批次|已从本机恢复|校验通过|批次剩余|批次已清空)/.test(message) ? 'success' : ''}`} role="status">{message}</p>}

@@ -13,6 +13,7 @@ const sample = JSON.stringify({
   format: 'qbank-photo-question-1', type: 'single', stem: '网页录题验收题干',
   options: [{key: 'A', content: '选项 A'}, {key: 'B', content: '选项 B'}],
   answer: ['A'], answer_origin: 'inferred', explanation: '解析文字',
+  source_url: 'https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state',
   model: {name: '验收模型', version: '1.0', version_source: 'user'}, warnings: [],
 });
 
@@ -43,6 +44,7 @@ test('web intake packages multiple questions into one atomic upload batch', () =
     format: 'qbank-photo-question-1', type: 'single', stem: '第二道网页批次题',
     options: [{key: 'A', content: '选项 A'}, {key: 'B', content: '选项 B'}],
     answer: ['B'], answer_origin: 'inferred', explanation: '第二题解析',
+    source_url: 'https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state',
     model: {name: '验收模型', version: '1.0', version_source: 'user'}, warnings: [],
   });
   const built = buildConfirmedUploadBatch(bank, [sample, second], at, batch, id);
