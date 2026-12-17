@@ -1,5 +1,6 @@
 import {createElement, Fragment, type ReactNode} from 'react';
 import {matchRanges, queryTerms} from './search-presentation.ts';
+import {LinkifiedText, splitLinkText} from './external-link';
 
 /**
  * The question bank stores text, so formulas use the portable TeX delimiters
@@ -297,7 +298,7 @@ function renderMathNode(value: MathNode | string, key: string): ReactNode {
   return createElement(value.tag, {...value.attrs, key}, ...children);
 }
 
-function SearchText({text, query}: {text: string; query: string}) {
+function renderSearchText(text: string, query: string): ReactNode {
   const ranges = matchRanges(text, queryTerms(query));
   const children: ReactNode[] = [];
   ranges.forEach((range, index) => {
@@ -307,6 +308,15 @@ function SearchText({text, query}: {text: string; query: string}) {
   });
   children.push(text.slice(ranges.length ? ranges[ranges.length - 1].end : 0));
   return createElement(Fragment, null, ...children);
+}
+
+function SearchText({text, query, linkify = false}: {text: string; query: string; linkify?: boolean}) {
+  if (linkify) {
+    return createElement(Fragment, null, ...splitLinkText(text).map((part, index) => part.url
+      ? createElement(LinkifiedText, {key: `link-${index}`, text: part.text})
+      : createElement(Fragment, {key: `text-${index}`}, renderSearchText(part.text, query))));
+  }
+  return renderSearchText(text, query);
 }
 
 function FormulaMath({source, display}: {source: string; display: boolean}) {
@@ -326,11 +336,11 @@ function FormulaMath({source, display}: {source: string; display: boolean}) {
 }
 
 /** Render text and formulas while retaining search highlighting outside math. */
-export function FormulaText({text, query = '', className = ''}: {text: string; query?: string; className?: string}) {
+export function FormulaText({text, query = '', className = '', linkify = false}: {text: string; query?: string; className?: string; linkify?: boolean}) {
   const segments = splitFormulaText(text);
   const children = segments.map((segment, index) => segment.kind === 'formula'
     ? createElement(FormulaMath, {key: `formula-${index}`, source: segment.source, display: segment.display})
-    : createElement('span', {className: 'formula-plain', key: `text-${index}`}, createElement(SearchText, {text: segment.text, query})));
+    : createElement('span', {className: 'formula-plain', key: `text-${index}`}, createElement(SearchText, {text: segment.text, query, linkify})));
   return createElement('span', {className: `formula-text${className ? ` ${className}` : ''}`}, ...children);
 }
 

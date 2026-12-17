@@ -9,8 +9,8 @@ import type {SnippetLine} from './search-presentation';
 import type {Hit, Results} from './types';
 import {FormulaText} from './formula';
 
-export function SearchMark({text, query}: {text: string; query: string}) {
-  return <FormulaText text={text} query={query}/>;
+export function SearchMark({text, query, linkify = false}: {text: string; query: string; linkify?: boolean}) {
+  return <FormulaText text={text} query={query} linkify={linkify}/>;
 }
 
 const SpeedQuestion = memo(function SpeedQuestion({question, query, line, previewEnabled}: {question: Hit['question']; query: string; line: SnippetLine; previewEnabled: boolean}) {
