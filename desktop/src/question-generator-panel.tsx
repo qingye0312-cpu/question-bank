@@ -143,7 +143,7 @@ export function QuestionGenerator({banks,sourceBankId,targetBankId,busy=false,on
       {notice&&<div className="generator-feedback" role="status"><CheckCircle2 size={16}/><span>{notice}</span></div>}
       {!drafts.length ? <div className="generator-empty"><Link2 size={30}/><b>先生成候选题</b><span>生成后可以逐题修改题干、选项、答案和依据链接。</span></div> : <div className="generator-drafts">
         {drafts.map((question,index)=><article className="generator-draft" key={question.question_id}>
-          <header><div><b>候选题 {index + 1}</b><small>{question.sources.filter(source=>source.kind==='generated_option_evidence').length} 条选项依据 · 需人工审验</small></div><span className="generator-source-label">资料：{sourceBank?.name || '未知题库'}</span></header>
+          <header><div><b>候选题 {index + 1}</b><small>{question.sources.filter(source=>source.kind==='generated_option_evidence').length} 条选项依据 · 此答案仅供参考</small></div><span className="generator-source-label">资料：{sourceBank?.name || '未知题库'}</span></header>
           <label>题干<textarea rows={2} value={question.stem} disabled={saving||busy} onChange={event=>updateDraft(index,{stem:event.target.value})}/></label>
           {question.type==='true_false' ? <label>答案<select value={String(question.answer)} disabled={saving||busy} onChange={event=>updateDraft(index,{answer:event.target.value==='true'})}><option value="true">正确</option><option value="false">错误</option></select></label> : <div className="generator-options">
             {question.options.map((option,optionIndex)=>{
@@ -158,7 +158,7 @@ export function QuestionGenerator({banks,sourceBankId,targetBankId,busy=false,on
           <div className="generator-draft-foot"><span className={validateGeneratedQuestion(question).length?'generator-invalid':'generator-valid'}>{validateGeneratedQuestion(question).length?'请补全每个选项的有效依据链接':'每个选项均有依据链接'}</span><small>答案：{Array.isArray(question.answer)?question.answer.join('、'):(question.answer?'正确':'错误')}</small></div>
         </article>)}
       </div>}
-      <footer className="generator-footer"><span>自动生成题会以“需人工审验”状态写入本地题库。</span><div><button disabled={saving||busy} onClick={onClose}>取消</button><button className="primary" disabled={saving||busy||!drafts.length||!targetId} onClick={()=>void save()}><Save size={16}/>{saving?'正在保存…':`保存 ${drafts.length} 题`}</button></div></footer>
+      <footer className="generator-footer"><span>自动生成题会以“此答案仅供参考”状态写入本地题库。</span><div><button disabled={saving||busy} onClick={onClose}>取消</button><button className="primary" disabled={saving||busy||!drafts.length||!targetId} onClick={()=>void save()}><Save size={16}/>{saving?'正在保存…':`保存 ${drafts.length} 题`}</button></div></footer>
     </section>
   </div>;
 }
