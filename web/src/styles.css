@@ -314,6 +314,9 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .answer-block { border-left: 3px solid var(--pine); padding: 2px 0 2px 18px; margin: 0 0 30px; }
 .answer-head { display: flex; align-items: center; gap: 16px; font-size: 11px; letter-spacing: .1em; color: var(--muted); }
 .answer-head button { border: 0; background: transparent; color: var(--pine); font-size: 11px; padding: 0; letter-spacing: .04em; }
+.answer-status { font-size: 10px; border: 1px solid var(--line-strong); border-radius: 2px; padding: 0 4px; letter-spacing: 0; color: var(--muted); }
+.answer-status.verified { border-color: var(--pine); color: var(--pine); }
+.answer-status.needs_review { border-color: var(--amber); color: var(--amber); }
 .answer-value { font-family: var(--serif); font-size: 25px; font-weight: 700; color: var(--pine-deep); margin: 8px 0 0; letter-spacing: .03em; animation: answer-in .15s ease-out both; }
 .answer-value .canvas-text { margin: 0; }
 .explanation, .sources { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }

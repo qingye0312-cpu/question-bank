@@ -21,6 +21,7 @@ import {IntakeDialog} from './IntakeDialog';
 import {canManageMaintainers, currentAccess, restoreSession, subscribeAccess, type Access} from './session';
 
 const SAVED_BANK = 'qbank-web-bank-v1';
+const statusLabels: Record<string, string> = {verified: '已核对', unreviewed: '未核对', needs_review: '此答案仅供参考'};
 const DIALOG_EXIT_MS = 180;
 const exitDelay = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : DIALOG_EXIT_MS;
 const savedQuery = new URLSearchParams(window.location.search).get('q') || '';
@@ -493,7 +494,7 @@ export default function App() {
 
             <section className="answer-block" aria-label="参考答案">
               <div className="answer-head">
-                <span>参考答案</span>
+                <span>参考答案<small className={`answer-status ${question.status}`}>{statusLabels[question.status] || question.status}</small></span>
                 <button type="button" onClick={() => setShowAnswer(value => !value)}>{showAnswer ? '收起' : '显示答案'}</button>
               </div>
               {showAnswer && <div className="answer-value"><CanvasText parts={[{text: answerOf(question)}]} className="canvas-answer" ariaLabel="参考答案" linkify/></div>}
