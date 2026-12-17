@@ -1,5 +1,6 @@
 import type {CloudManifest} from '../../desktop/shared/sync.ts';
 import {packText} from '../../desktop/shared/codec.ts';
+import {APP_VERSION} from '../../desktop/src/generated/client-assets.ts';
 import {
   deltaPackage, parseModelReply, toQuestion, uuidFromBytes, validateStandardQuestion,
   type IntakeQuestion, type ModelReply,
@@ -20,7 +21,7 @@ export type ConfirmedUpload = {
   reply: ModelReply;
   question: IntakeQuestion;
   deltaText: string;
-  body: {format: 'qbank-confirmed-upload-1'; package: ReturnType<typeof packText>};
+  body: {format: 'qbank-confirmed-upload-1'; version: string; package: ReturnType<typeof packText>};
 };
 
 /** Build one atomic delta package for every question in the local batch. */
@@ -47,7 +48,7 @@ export function buildConfirmedUploadBatch(
     reply: replies[0],
     question: questions[0],
     deltaText,
-    body: {format: 'qbank-confirmed-upload-1', package: envelope},
+    body: {format: 'qbank-confirmed-upload-1', version: APP_VERSION, package: envelope},
   };
 }
 

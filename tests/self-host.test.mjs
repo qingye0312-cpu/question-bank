@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
 import {sha256,parseDelta} from '../desktop/shared/intake.ts';
 import {readManifest,readQuestionFile} from '../desktop/shared/sync.ts';
 import {encodeUpload} from '../tools/encode-upload.mjs';
@@ -95,7 +96,8 @@ test('packaged self-host merges an upload, reopens compressed disk state, replay
  const {delta,questions}=parseDelta(fixture),key='d'.repeat(64),id=delta.bank_id;
  const env={QBANK_STORAGE_ROOT:root,QBANK_SYNC_ENABLED:'true',QBANK_UPLOAD_ENABLED:'true',QBANK_SESSION_SECRET:'a'.repeat(64),
   QBANK_BANKS:JSON.stringify([{bank_id:id,name:delta.name}]),
-  QBANK_CLOUD_CREATORS:JSON.stringify(['maintainer-tests']),QBANK_MAINTAINERS:JSON.stringify([{id:'maintainer-tests',key_sha256:sha256(key),grants:{[id]:['upload','merge']}}])};
+  QBANK_CLOUD_CREATORS:JSON.stringify(['maintainer-tests']),QBANK_MAINTAINERS:JSON.stringify([{id:'maintainer-tests',key_sha256:sha256(key),grants:{[id]:['upload','merge']}}]),
+  QBANK_DESKTOP_LATEST_PATH:fileURLToPath(new URL('../package.json',import.meta.url))};
  let {server}=createLocalServer({env});
  const login=await localRequest(server,'POST','/v1/auth/desktop',{key});assert.equal(login.status,200);
  const token=login.data.access_token;

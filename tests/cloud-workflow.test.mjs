@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
+import {fileURLToPath} from 'node:url';
 import {parseDelta,validateStandardQuestion,parseModelReply,sha256,deltaPackage} from '../desktop/shared/intake.ts';
 import {readManifest,readQuestionFile,readOperationsFile} from '../desktop/shared/sync.ts';
 import {encodeUpload} from '../tools/encode-upload.mjs';
@@ -20,7 +21,8 @@ function setup(){
   const env={QBANK_SESSION_SECRET:'a'.repeat(64),
     QBANK_UPLOAD_ENABLED:'true',QBANK_SYNC_ENABLED:'true',QBANK_CLOUD_CREATORS:JSON.stringify(['maintainer-tests']),
     QBANK_BANKS:JSON.stringify([{bank_id:id,name:delta.name}]),
-    QBANK_MAINTAINERS:JSON.stringify([{id:'maintainer-tests',key_sha256:sha256(key),grants:{[id]:['upload','merge']}}])};
+    QBANK_MAINTAINERS:JSON.stringify([{id:'maintainer-tests',key_sha256:sha256(key),grants:{[id]:['upload','merge']}}]),
+    QBANK_DESKTOP_LATEST_PATH:fileURLToPath(new URL('../package.json',import.meta.url))};
   const store={
     async readState(bank){return latest.has(bank)?structuredClone(latest.get(bank)):null;},
     async readStateAt(bank,revision){const s=states.get(`${bank}/${revision}`);return s?structuredClone(s):null;},

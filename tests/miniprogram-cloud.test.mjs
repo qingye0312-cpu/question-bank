@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import {gzipSync} from 'node:zlib';
 import {parseDelta,sha256} from '../desktop/shared/intake.ts';
+const appVersion=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
 
 const root=new URL('../miniprogram/miniprogram/',import.meta.url);
 const fixture=fs.readFileSync(new URL('fixtures/intake/mobile-delta.json',import.meta.url),'utf8');
@@ -67,6 +68,7 @@ for(const envVersion of ['develop','trial','release'])test(`Mini Program ${envVe
   assert.equal(result.receipt.status,'merged');assert.equal(result.duplicate,false);
   assert.equal(requests[0].path,'/v1/auth/password-login');assert.equal(requests[0].body.phone,'13812345678');assert.equal(requests[0].body.password,'StrongPass123');assert.equal(requests[0].body.client,'miniprogram');
   assert.equal(requests.at(-1).body.format,'qbank-confirmed-upload-1');assert.equal(requests.at(-1).body.package.format,'qbank-upload-1');
+  assert.equal(requests.at(-1).body.version,appVersion);
   assert.equal(requests.at(-1).body.note,'小程序上传备注');
   assert.equal(client.state().openid,'p_account');assert.ok(!JSON.stringify(client.state()).includes('v1.token.signature'));
 });

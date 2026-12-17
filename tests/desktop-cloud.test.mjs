@@ -203,7 +203,7 @@ test('desktop confirmed queue retries the same frozen transfer after reopening a
  assert.equal(sent.length,0);assert.equal((await c.desktopJobs()).length,1);await c.runDesktopQueue();
  assert.equal((await c.desktopJobs()).filter(j=>j.status==='done').length,0);
  const reopened=client(invoke,state,storage);await reopened.cloudLogin('test-maintainer-key');await reopened.retryDesktopJobs();await reopened.runDesktopQueue();
- assert.ok((await reopened.desktopJobs()).every(j=>j.status==='done'));assert.deepEqual(sent.map(s=>s.package.frozen),['session-one','session-one']);assert.ok(sent.every(s=>s.format==='qbank-confirmed-upload-1'&&s.note==='回归测试备注'));
+ assert.ok((await reopened.desktopJobs()).every(j=>j.status==='done'));assert.deepEqual(sent.map(s=>s.package.frozen),['session-one','session-one']);assert.ok(sent.every(s=>s.format==='qbank-confirmed-upload-1'&&s.note==='回归测试备注'&&/^\d+\.\d+\.\d+$/.test(s.version)));
  state.get('upload-queue')[0].status='queued';reopened.cloudLogout();await reopened.pauseDesktopJobs();const count=sent.length;await reopened.runDesktopQueue();assert.equal(sent.length,count);
  actor='maintainer-b';await reopened.cloudLogin('another-test-key');await reopened.retryDesktopJobs();await reopened.runDesktopQueue();assert.equal(sent.length,count);assert.equal((await reopened.desktopJobs())[0].status,'paused');assert.equal(receipts.length,1);
 });

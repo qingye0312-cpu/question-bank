@@ -13,6 +13,8 @@
 | `qbank-cert-pull.sh` | `~/qbank/bin/qbank-cert-pull`，每日拉取证书并切换 |
 | `qbank-backup.sh` | `~/qbank/bin/qbank-backup`，每日备份可变数据 |
 
+`qbank-auth.env` 需要设置 `QBANK_DESKTOP_LATEST_PATH=/home/orangepi/qbank/desktop-updates/latest.json`。上传接口会读取其中的 `version`：客户端版本号不是最新版时拒绝接收题目。
+
 Caddy 只监听 `127.0.0.1:8443`，sslh 监听 `127.0.0.1:8444`，frpc 把公网 `8013` 转到 sslh。不要把 `8443/8444` 暴露到公网。
 
 网页端静态文件放在 `~/qbank/web`，由 Caddy 根路径直接提供；`/v1/*`、`/health` 仍反向代理到 qbank-auth。网页端源码在仓库 `web/`，发布命令为 `pnpm deploy:web`（使用已配置的 `orangepi` SSH 别名）。

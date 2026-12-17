@@ -7,6 +7,7 @@ const {decodeUpload,jsonBody,receipt}=require('./submission.cjs');
 const {createAccessRegistry}=require('./access.cjs');
 const {DUMMY_HASH,hashPassword,validatePassword,verifyPassword}=require('./password.cjs');
 const webGate=require('./web-gate.cjs');
+const CLIENT_VERSION=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 function createHandler({ env = () => process.env, store, parseDelta, parseModelReply, validateStandardQuestion, clock = Date.now }) {
   const workflow = require('./workflow.cjs').createWorkflow({store,validateStandardQuestion,clock,
@@ -56,7 +57,7 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
       if (method === 'GET' && path === '/health') return respond(200, {
         service: 'qbank-auth', version: VERSION, auth_configured: authConfigured(config),
         auth_checks: authChecks(config),
-        uploads_enabled: config.uploadsEnabled, sync_enabled: config.syncEnabled, capabilities:['confirmed-upload-v1','question-bank-file-v1','operations-file-v2','cloud-file-gzip-base64-v1','recorded-at-v1','merge-v1','cloud-bank-promotion-v1','session-upload-v1','maintainer-approval-v1','certificate-import-v1','password-maintainer-v1','global-export-permission-v1','web-encrypted-read-v1'], limits: LIMITS,
+        uploads_enabled: config.uploadsEnabled, sync_enabled: config.syncEnabled, capabilities:['confirmed-upload-v1','question-bank-file-v1','operations-file-v2','cloud-file-gzip-base64-v1','recorded-at-v1','merge-v1','cloud-bank-promotion-v1','session-upload-v1','maintainer-approval-v1','certificate-import-v1','password-maintainer-v1','global-export-permission-v1','web-encrypted-read-v1','client-version-v1'], limits: LIMITS,
       });
       const client = String(headers['x-forwarded-for'] || headers['x-client-address'] || 'unknown').split(',')[0].trim().slice(0,100);
       const webChallengeRoute = method==='GET' && path==='/v1/web/challenge';
@@ -401,11 +402,13 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
       if (!config.syncEnabled) fail(503, 'SYNC_DISABLED', '云端合并服务尚未启用，本地批次仍然保留');
       throttle(`upload:${auth.openid}`, 20);
       const body=jsonBody(event,LIMITS.requestBytes);
-      if(!(exact(body,['format','package'])||exact(body,['format','package','status_mode'])
-        ||exact(body,['format','package','note'])||exact(body,['format','package','status_mode','note']))
+      if(!object(body)||Object.keys(body).some(key=>!['format','package','status_mode','note','version'].includes(key))
         ||body.format!=='qbank-confirmed-upload-1'
         ||body.status_mode!==undefined&&!['preserve','verified'].includes(body.status_mode)
         ||body.note!==undefined&&(typeof body.note!=='string'||body.note.length>500))fail(422,'CONFIRMATION_INVALID','上传必须使用当前确认包格式');
+      if(typeof body.version!=='string'||!CLIENT_VERSION.test(body.version))fail(422,'CLIENT_VERSION_REQUIRED','上传必须携带客户端版本号');
+      if(!config.latestClientVersion)fail(503,'CLIENT_VERSION_UNAVAILABLE','暂时无法确认最新客户端版本，请稍后重试');
+      if(body.version!==config.latestClientVersion)fail(426,'CLIENT_VERSION_OUTDATED',`当前客户端版本 v${body.version} 不是最新版，请更新到 v${config.latestClientVersion} 后再提交题目`);
       const note=typeof body.note==='string'?body.note.trim():'';
       const { delta, envelope } = decodeUpload(body.package, parseDelta, parseModelReply);
       if (!auth.capabilities?.includes('maintainer:manage')&&!auth.grants[delta.bank_id]?.includes('upload')) fail(403, 'BANK_FORBIDDEN', '没有此题库的上传权限');

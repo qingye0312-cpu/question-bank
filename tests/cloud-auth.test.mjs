@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { randomUUID, createHash, createDecipheriv } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { parseDelta, validateStandardQuestion, parseModelReply, sha256 } from '../desktop/shared/intake.ts';
 import { encodeUpload } from '../tools/encode-upload.mjs';
 
@@ -22,6 +23,7 @@ function setup() {
     QBANK_BANKS: JSON.stringify([{ bank_id: bankId, name: packet.name }]), QBANK_UPLOAD_ENABLED: 'true', QBANK_SYNC_ENABLED: 'true',
     QBANK_CLOUD_CREATORS: JSON.stringify(['maintainer-tests']),
     QBANK_MAINTAINERS: JSON.stringify([{ id: 'maintainer-tests', key_sha256: sha256(key), grants: { [bankId]: ['upload', 'merge'] } }]),
+    QBANK_DESKTOP_LATEST_PATH: fileURLToPath(new URL('../package.json', import.meta.url)),
   };
   const store = {
     async readState(id) { return states.get(id) ? structuredClone(states.get(id)) : null; },
@@ -76,6 +78,23 @@ test('bad packages and stale sessions fail closed without creating records', asy
   s.advance(LIMITS.sessionSeconds);
   assert.equal((await s.call('GET', '/v1/me', undefined, token)).status, 401);
   assert.equal(s.records.size, 0);
+});
+test('upload requires the current client version and rejects legacy or stale clients', async () => {
+  const s = setup(), token = await s.login();
+  const seed = { ...JSON.parse(packet.payload), question_id: randomUUID(), stem: 'Version gate baseline', status: 'verified' };
+  assert.equal((await s.call('POST', `/v1/banks/${bankId}/seed`, { base_revision: 0, questions: [seed] }, token)).status, 200);
+  const missing = confirmed();
+  delete missing.version;
+  let result = await s.call('POST', '/v1/uploads', missing, token);
+  assert.equal(result.status, 422);
+  assert.equal(result.data.error.code, 'CLIENT_VERSION_REQUIRED');
+  assert.equal(s.records.size, 0);
+  result = await s.call('POST', '/v1/uploads', { ...confirmed(), version: '0.0.0' }, token);
+  assert.equal(result.status, 426);
+  assert.equal(result.data.error.code, 'CLIENT_VERSION_OUTDATED');
+  assert.equal(s.records.size, 0);
+  result = await s.call('POST', '/v1/uploads', confirmed(), token);
+  assert.equal(result.status, 201);
 });
 
 test('disabled version sync cannot accept a submission into a pending queue',async()=>{

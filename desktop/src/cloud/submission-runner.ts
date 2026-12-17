@@ -1,6 +1,7 @@
 import {invoke} from '@tauri-apps/api/core';
 import {failedJob,readyJob,UploadError,type UploadJob} from '../../shared/queue';
 import {hasPermission} from '../../shared/export-permission';
+import {APP_VERSION} from '../generated/client-assets';
 import {cloudOrigin,cloudCall,cloudAccess,resumeDesktop,sessionGeneration,setLogoutHandler,type Access} from './session-service';
 import {reloadDesktopBank} from './sync-service';
 export async function uploadDesktop(batchId:string,bankId:string,note=''){
@@ -11,7 +12,7 @@ export async function uploadDesktop(batchId:string,bankId:string,note=''){
  check();
  const transfer=await invoke<{envelope:unknown;receipt:unknown}>('cloud_transfer',{batchId,endpoint:origin});
  check();
- const accepted=await cloudCall<{receipt:unknown;duplicate:boolean}>('/v1/uploads',{format:'qbank-confirmed-upload-1',package:transfer.envelope,...(note?{note}:{})},true);
+ const accepted=await cloudCall<{receipt:unknown;duplicate:boolean}>('/v1/uploads',{format:'qbank-confirmed-upload-1',version:APP_VERSION,package:transfer.envelope,...(note?{note}:{})},true);
  try{await invoke('cloud_receipt',{batchId,receipt:accepted.receipt});}catch{throw new UploadError('云端已接收，本地回执未保存；将使用原包找回回执',0,'RECEIPT_SAVE_FAILED');}
  return accepted;
 }

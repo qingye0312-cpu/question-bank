@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {sha256, parseDelta} from '../desktop/shared/intake.ts';
 import {unpackText} from '../desktop/shared/codec.ts';
 import {buildConfirmedUpload, buildConfirmedUploadBatch, UPLOAD_LIMITS} from '../web/src/intake-upload.ts';
+import {APP_VERSION} from '../desktop/src/generated/client-assets.ts';
 
 const bank = {bank_id: 'ad50971f-66af-51c2-bb0e-dc798b03b369', name: 'HarmonyOS 初级认证'};
 const at = '2026-12-14T00:40:00.000Z';
@@ -21,6 +22,7 @@ test('web intake builds the same confirmed upload package accepted by qbank-auth
   sequence = 0;
   const built = buildConfirmedUpload(bank, sample, at, batch, id);
   assert.equal(built.body.format, 'qbank-confirmed-upload-1');
+  assert.equal(built.body.version, APP_VERSION);
   assert.equal(built.body.package.format, 'qbank-upload-1');
   assert.equal(built.body.package.encoding, 'gzip+base64');
   assert.equal(built.body.package.sha256, sha256(built.deltaText));
