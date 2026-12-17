@@ -201,19 +201,45 @@ test('rollback after a bank rename keeps its current name and preserves the olde
  assert.deepEqual(await s.store.readStateAt(id,1),previous);
 });
 
-test('conflicting answers reject the whole multi-question upload without a partial revision',async()=>{
+test('answer conflicts enter pending review while the formal bank keeps its original answer',async()=>{
  const s=setup(),token=await s.login();const base=await seed(s,token);
  const added={...questions[0],question_id:randomUUID(),stem:'本批新题'};
- const conflict={...questions[0],question_id:randomUUID(),stem:base.stem,answer:[base.options.find(o=>!base.answer.includes(o.key)).key]};
+ const other=base.options.find(o=>!base.answer.includes(o.key)).key;
+ const conflict={...questions[0],question_id:randomUUID(),stem:base.stem,answer:[other]};
  const text=deltaPackage(id,delta.name,randomUUID(),[added,conflict],new Date().toISOString());
  const response=await s.call('POST','/v1/uploads',encodeUpload(text),token);
- assert.equal(response.status,409,JSON.stringify(response.data));assert.equal(response.data.error.code,'ANSWER_CONFLICT');
- assert.equal(response.data.error.details.conflicts.length,1);
- assert.equal(response.data.error.details.conflicts[0].index,1);
- assert.equal(response.data.error.details.conflicts[0].stem,base.stem);
- assert.ok(response.data.error.details.conflicts[0].uploaded_answer);
- assert.ok(response.data.error.details.conflicts[0].formal_answer);
- const state=await s.store.readState(id);assert.equal(state.revision,1);assert.equal(state.formal.length,1);assert.equal(state.merge_history.length,0);
+ assert.equal(response.status,201,JSON.stringify(response.data));
+ assert.equal(response.data.receipt.pending_count,1);
+ assert.equal(response.data.receipt.added_count,1);
+ let state=await s.store.readState(id);
+ assert.equal(state.formal.length,2);
+ assert.deepEqual(state.formal.find(q=>q.question_id===base.question_id).answer,base.answer);
+ const pending=await s.call('GET',`/v1/banks/${id}/pending-answers`,undefined,token);
+ assert.equal(pending.status,200,JSON.stringify(pending.data));
+ assert.equal(pending.data.pending_answers.length,1);
+ const item=pending.data.pending_answers[0];
+ const resolved=await s.call('POST',`/v1/banks/${id}/pending-answers/resolve`,{base_revision:pending.data.revision,decisions:[{id:item.id,choice:'upload'}]},token);
+ assert.equal(resolved.status,200,JSON.stringify(resolved.data));
+ assert.equal(resolved.data.pending_count,0);
+ state=await s.store.readState(id);
+ assert.deepEqual(state.formal.find(q=>q.question_id===base.question_id).answer,[other]);
+ assert.equal(state.formal.find(q=>q.question_id===base.question_id).external_id,base.external_id);
+ assert.equal(state.pending_answers.length,0);
+});
+
+test('a pending answer can be dismissed while the formal answer stays unchanged',async()=>{
+ const s=setup(),token=await s.login();const base=await seed(s,token);
+ const other=base.options.find(o=>!base.answer.includes(o.key)).key;
+ const text=deltaPackage(id,delta.name,randomUUID(),[{...questions[0],question_id:randomUUID(),stem:base.stem,answer:[other]}],new Date().toISOString());
+ const response=await s.call('POST','/v1/uploads',encodeUpload(text),token);
+ assert.equal(response.status,201,JSON.stringify(response.data));
+ const pending=await s.call('GET',`/v1/banks/${id}/pending-answers`,undefined,token);
+ const item=pending.data.pending_answers[0];
+ const resolved=await s.call('POST',`/v1/banks/${id}/pending-answers/resolve`,{base_revision:pending.data.revision,decisions:[{id:item.id,choice:'original'}]},token);
+ assert.equal(resolved.status,200,JSON.stringify(resolved.data));
+ const state=await s.store.readState(id);
+ assert.deepEqual(state.formal.find(q=>q.question_id===base.question_id).answer,base.answer);
+ assert.equal(state.pending_answers.length,0);
 });
 
 test('replaying a merged batch stays idempotent until rollback, then can merge again',async()=>{

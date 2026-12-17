@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {
   AlertCircle, ArrowLeft, BookOpen, Check, ChevronDown, Download, FilePlus2, Layers, Loader2,
-  RefreshCw, Search, ShieldCheck, UserRound, X,
+  ListChecks, RefreshCw, Search, ShieldCheck, UserRound, X,
 } from 'lucide-react';
 import type {CloudManifest} from '../../desktop/shared/sync';
 import {answerPresentation} from '../../desktop/shared/answer-presentation';
@@ -18,6 +18,7 @@ import {AccountPanel} from './AccountPanel';
 import {AdminPanel} from './AdminPanel';
 import {ExportDialog} from './ExportDialog';
 import {IntakeDialog} from './IntakeDialog';
+import {PendingAnswersDialog} from './PendingAnswersDialog';
 import {canManageMaintainers, currentAccess, restoreSession, subscribeAccess, type Access} from './session';
 
 const SAVED_BANK = 'qbank-web-bank-v1';
@@ -26,7 +27,7 @@ const DIALOG_EXIT_MS = 180;
 const exitDelay = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : DIALOG_EXIT_MS;
 const savedQuery = new URLSearchParams(window.location.search).get('q') || '';
 const savedBank = new URLSearchParams(window.location.search).get('bank') || '';
-type Dialog = 'auth' | 'account' | 'admin' | 'intake' | 'export';
+type Dialog = 'auth' | 'account' | 'admin' | 'intake' | 'export' | 'pending';
 
 const stageLabels: Record<LoadStage, string> = {
   verify: '正在验证浏览器',
@@ -377,6 +378,7 @@ export default function App() {
 
   const accountLabel = access?.real_name || access?.nickname || '';
   const canExport = !!access && hasWordExportPermission(access);
+  const canReview = !!access && canManageMaintainers(access);
 
   return <div className={`workbench ${question ? 'has-detail' : ''}`}>
     <header className="topbar">
@@ -403,6 +405,7 @@ export default function App() {
       </div>
 
       <div className="topbar-actions">
+        {canReview && <button type="button" className="topbar-pending" onClick={() => setDialog('pending')} aria-label="待审核答案"><ListChecks size={17}/><span>待审核</span></button>}
         {canExport && <button type="button" className="topbar-export" onClick={() => setDialog('export')} aria-label="导出题目"><Download size={17}/><span>导出</span></button>}
         <button type="button" className="topbar-intake" onClick={startIntake} aria-label="录题"><FilePlus2 size={17}/><span>录题</span></button>
         {access && canManageMaintainers(access) && <button type="button" className="topbar-icon" title="权限管理" aria-label="权限管理" onClick={() => setDialog('admin')}><ShieldCheck size={19}/></button>}
@@ -546,9 +549,11 @@ export default function App() {
 
     {dialog === 'admin' && <AdminPanel closing={dialogClosing} access={access} catalog={catalog} onClose={() => closeDialog()} onChanged={() => setAccess(currentAccess())}/>}
 
+    {dialog === 'pending' && canReview && <PendingAnswersDialog closing={dialogClosing} banks={catalog.map(bank => ({bank_id: bank.bank_id, name: bank.name}))} currentBankId={bankId} onClose={() => closeDialog()} onResolved={resolvedBankId => { if (resolvedBankId === bankId) setReloadNonce(nonce => nonce + 1); }} />}
+
     {dialog === 'export' && canExport && <ExportDialog closing={dialogClosing} catalog={catalog} currentBankId={bankId} onClose={() => closeDialog()} />}
 
-    {dialog === 'intake' && <IntakeDialog closing={dialogClosing} access={access} catalog={catalog} currentBankId={bankId} onExclusiveChange={setUploadExclusive} onClose={() => { setUploadExclusive(false); closeDialog(); }} onUploaded={() => {
+    {dialog === 'intake' && <IntakeDialog closing={dialogClosing} access={access} catalog={catalog} currentBankId={bankId} onExclusiveChange={setUploadExclusive} onOpenPendingReview={() => closeDialog('pending')} onClose={() => { setUploadExclusive(false); closeDialog(); }} onUploaded={() => {
       setNotice('上传完成，题库已更新');
       setReloadNonce(nonce => nonce + 1);
     }}/>}

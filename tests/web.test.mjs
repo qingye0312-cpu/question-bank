@@ -210,3 +210,29 @@ test('answer conflicts are listed on the upload failure page with a delete actio
   assert.match(dialog, /本批答案：\{item\.uploaded_answer\} · 正式答案：\{item\.formal_answer\}/);
   assert.match(css, /\.upload-conflicts/);
 });
+
+test('pending answer review and upload result are wired into the web', () => {
+  const app = read('web/src/App.tsx');
+  const dialog = read('web/src/IntakeDialog.tsx');
+  const pending = read('web/src/PendingAnswersDialog.tsx');
+  assert.match(app, /topbar-pending/);
+  assert.match(app, /PendingAnswersDialog/);
+  assert.match(dialog, /去审核/);
+  assert.match(dialog, /pending_count/);
+  assert.match(pending, /pending-answers/);
+  assert.match(pending, /采用上传答案/);
+  assert.match(pending, /保留正式答案/);
+});
+
+test('answer conflicts are queued for review instead of blocking the upload', () => {
+  const dialog = read('web/src/IntakeDialog.tsx');
+  const pending = read('web/src/PendingAnswersDialog.tsx');
+  const app = read('web/src/App.tsx');
+  assert.match(dialog, /pending_count/);
+  assert.match(dialog, /进入待审核/);
+  assert.match(dialog, /去审核/);
+  assert.match(pending, /pending-answers/);
+  assert.match(pending, /采用上传答案/);
+  assert.match(pending, /保留正式答案/);
+  assert.match(app, /topbar-pending/);
+});

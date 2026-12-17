@@ -85,12 +85,14 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
         return respond(200,webGate.encrypt(secret,headers['x-qbank-read-token'],webQuestionMatch[1],plain));
       }
       const operationsFileRoute = method==='GET' && /^\/v1\/banks\/[0-9a-f-]{36}\/operations-file$/.test(path||'');
+      const pendingAnswersRoute = method==='GET' && /^\/v1\/banks\/[0-9a-f-]{36}\/pending-answers$/.test(path||'');
+      const pendingResolveRoute = method==='POST' && /^\/v1\/banks\/[0-9a-f-]{36}\/pending-answers\/resolve$/.test(path||'');
       const publicResult = await workflow.read(method,path,config);
       if(publicResult !== undefined && !operationsFileRoute)return respond(200,publicResult);
       const workflowRoute = /^\/v1\/banks\/[0-9a-f-]{36}\/(seed|rollback|review)$/.test(path||'');
       const maintainerRoute = method==='GET' && ['/v1/maintainer-applications','/v1/maintainer-accounts'].includes(path)
         || method==='POST' && (path==='/v1/maintainer-applications' || /^\/v1\/maintainer-applications\/[0-9a-f-]{36}\/decision$/.test(path) || /^\/v1\/maintainer-accounts\/[0-9a-f-]{36}\/(?:permissions|revoke|password-reset)$/.test(path));
-      if (!workflowRoute && !operationsFileRoute && !maintainerRoute && !['POST /v1/auth/desktop', 'POST /v1/auth/register', 'POST /v1/auth/password-login', 'POST /v1/auth/password-reset', 'POST /v1/auth/refresh', 'POST /v1/auth/logout', 'GET /v1/me', 'POST /v1/uploads', 'POST /v1/banks/promote'].includes(`${method} ${path}`))
+      if (!workflowRoute && !operationsFileRoute && !pendingAnswersRoute && !pendingResolveRoute && !maintainerRoute && !['POST /v1/auth/desktop', 'POST /v1/auth/register', 'POST /v1/auth/password-login', 'POST /v1/auth/password-reset', 'POST /v1/auth/refresh', 'POST /v1/auth/logout', 'GET /v1/me', 'POST /v1/uploads', 'POST /v1/banks/promote'].includes(`${method} ${path}`))
         fail(404, 'NOT_FOUND', '接口不存在');
       requireSessionConfig(config);
       const now = Math.floor(clock() / 1000);
@@ -235,6 +237,8 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
       const auth = verify(typeof headers.authorization === 'string' && headers.authorization.startsWith('Bearer ')
         ? headers.authorization.slice(7) : null, config, now, await access.read());
       if (operationsFileRoute) return respond(200, await workflow.read(method,path,config,auth));
+      if (pendingAnswersRoute) return respond(200, await workflow.pendingAnswers(config, /^\/v1\/banks\/([0-9a-f-]{36})\//.exec(path||'')[1], auth));
+      if (pendingResolveRoute) return respond(200, await workflow.resolvePendingAnswers(config, /^\/v1\/banks\/([0-9a-f-]{36})\//.exec(path||'')[1], jsonBody(event,LIMITS.expandedBytes), auth));
       if (path === '/v1/me') {
         const pendingApplication=auth.password_account?(await access.read()).maintainer_applications.find(application=>application.status==='pending'&&application.account_id===auth.account_id):undefined;
         return respond(200, { openid: auth.openid, auth_type:auth.password_account?'password':auth.desktop?'key':'', phone: auth.phone_masked||'', real_name:auth.real_name||'', nickname:auth.nickname||'', account_status:auth.account_status|| (auth.desktop?'desktop':'approved'),

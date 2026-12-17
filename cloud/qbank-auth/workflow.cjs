@@ -3,6 +3,7 @@
 // Upload retries replay durable submission/merge records;
 // concurrent writers never overwrite one another.
 const {HttpError,sha256}=require('./common.cjs');
+const {randomUUID}=require('node:crypto');
 const {packText}=require('./codec.cjs');
 const {key,answer,releaseName,manifest,questionFile}=require('./projection.cjs');
 const {buildInitialOperation,appendOperation,diffQuestionIds}=require('./operations.cjs');
@@ -24,7 +25,7 @@ const uploaderName=(...values)=>values.map(value=>typeof value==='string'?value.
 function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission}){
  const bank=(config,id)=>{const b=config.banks.find(b=>b.bank_id===id);if(!b)deny(404,'BANK_UNKNOWN','题库不存在');return b;};
  const enabled=config=>{if(!config.syncEnabled)deny(503,'SYNC_DISABLED','云端版本同步尚未启用，本地题库仍可使用');};
- async function latest(b){return await store.readState(b.bank_id)||{format:'qbank-state-1',bank_id:b.bank_id,name:b.name,revision:0,release_version:0,formal:null,pending:[],resolved:[],batches:[],merge_history:[],updated_at:''};}
+ async function latest(b){return await store.readState(b.bank_id)||{format:'qbank-state-1',bank_id:b.bank_id,name:b.name,revision:0,release_version:0,formal:null,pending:[],pending_answers:[],resolved:[],batches:[],merge_history:[],updated_at:''};}
  async function atRevision(b,revision){
   if(!Number.isSafeInteger(revision)||revision<1)return null;
   return store.readStateAt(b.bank_id,revision);
@@ -68,7 +69,58 @@ function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission})
  }
  const catalog=require('./catalog.cjs').createCatalog({store,validateStandardQuestion,clock,releaseName,manifest,
   manifestFor:async(state,bank)=>manifestFor(bank||{bank_id:state.bank_id,name:state.name},state)});
+ async function pendingAnswers(config,id,auth){
+  enabled(config);
+  const b=bank(config,id),s=await latest(b);
+  if(!auth?.capabilities?.includes('maintainer:manage'))deny(403,'ROLE_FORBIDDEN','只有具备题库维护者管理权限的账号可以审核答案');
+  return {revision:s.revision,pending_answers:(s.pending_answers||[]).map(item=>({id:item.id,formal_question_id:item.formal_question_id,formal_external_id:item.formal_external_id||'',uploaded_question_id:item.uploaded_question_id,uploaded_external_id:item.uploaded_external_id||'',stem:item.stem,uploaded_answer:item.uploaded_answer,formal_answer:item.formal_answer,submitted_by:item.submitted_by,submitted_at:item.submitted_at,batch_id:item.batch_id}))};
+ }
+ async function resolvePendingAnswers(config,id,body,auth){
+  enabled(config);
+  const b=bank(config,id);
+  if(!auth?.capabilities?.includes('maintainer:manage'))deny(403,'ROLE_FORBIDDEN','只有具备题库维护者管理权限的账号可以审核答案');
+  if(!body||!Number.isSafeInteger(body.base_revision)||!Array.isArray(body.decisions)||!body.decisions.length||body.decisions.length>200)deny(422,'PENDING_INVALID','待审核处理参数无效');
+  const s=await latest(b);
+  if(body.base_revision!==s.revision)deny(409,'REVISION_CONFLICT','云端题库已更新，请刷新后重试');
+  const next=structuredClone(s),at=new Date(clock()).toISOString(),pending=[...(next.pending_answers||[])];
+  const processed=new Set(),revised=[];
+  for(const decision of body.decisions){
+   if(!decision||typeof decision.id!=='string'||!['upload','original'].includes(decision.choice))deny(422,'PENDING_INVALID','待审核处理参数无效');
+   const item=pending.find(candidate=>candidate.id===decision.id);
+   if(!item)deny(404,'PENDING_NOT_FOUND','待审核答案不存在或已处理');
+   if(processed.has(item.formal_question_id))continue;
+   processed.add(item.formal_question_id);
+   const formal=next.formal.find(question=>question.question_id===item.formal_question_id);
+   if(formal&&decision.choice==='upload'){
+    formal.answer=structuredClone(item.answer);
+    if(typeof item.explanation==='string'&&item.explanation)formal.explanation=item.explanation;
+    if(['verified','needs_review','unreviewed'].includes(item.status)){
+     formal.status=item.status;
+     formal.issues=item.status==='verified'?[]:Array.isArray(item.issues)?item.issues:formal.issues;
+    }
+    formal.base_revision=Number(formal.base_revision||1)+1;formal.updated_at=at;
+    validateQuestion(formal,next.name);
+    if(!revised.includes(formal.question_id))revised.push(formal.question_id);
+   }
+  }
+  const remaining=pending.filter(item=>!processed.has(item.formal_question_id));
+  const pendingRemoved=pending.length-remaining.length;
+  next.pending_answers=remaining;
+  if(revised.length){
+   next.release_version=s.release_version+1;next.release_version_label=`v${next.release_version}`;
+   next.merged_at=at;next.release_id=sha256(JSON.stringify(next.formal));
+   next.release_name=releaseName(at,next.name,'人工审题',next.release_version,next.bank_id,next.release_id);
+   next.rollback=null;next.rollback_at=null;
+  }
+  const ids=diffQuestionIds(s.formal,next.formal);
+  if(!revised.length&&!pendingRemoved)return {manifest:await manifestFor(b,s),pending_count:remaining.length,revised_count:0};
+  const note=typeof body.note==='string'&&body.note.trim()?body.note.trim().slice(0,500):'处理待审核答案';
+  const operationEvent={kind:'state',operator:{account_id:auth.account_id||auth.maintainer_id||auth.openid,real_name:uploaderName(auth.real_name),nickname:uploaderName(auth.nickname),auth_type:auth.password_account?'password':'key'},note,question_count:next.formal.length,duplicate_count:0,pending_count:remaining.length,added:ids.added,revised:ids.revised,removed:ids.removed};
+  const manifest=await commit(next,b,at,operationEvent);
+  return {manifest,pending_count:remaining.length,revised_count:revised.length};
+ }
  return {
+  pendingAnswers,resolvePendingAnswers,
   resolve:catalog.resolve,promote:catalog.promote,
   async ensureReady(config,bankId){
    enabled(config);
@@ -102,27 +154,38 @@ function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission})
      return {manifest:await manifestFor(b,s),merged:false,duplicate:true,merge:{...previous,duplicate:true}};
     }
     const qs=delta.payload.trim().split('\n').map(JSON.parse),formal=s.formal.map(q=>({...q}));
-    const resolved=[];const conflicts=[];let added=0,duplicates=0;const addedQuestionIds=[];
+    const resolved=[];const pendingCandidates=[];let added=0,duplicates=0;const addedQuestionIds=[];
     for(const [index,q] of qs.entries()){
      validateQuestion(q,b.name);
      const duplicate=formal.find(existing=>existing.question_id===q.question_id||key(existing)===key(q));
      if(duplicate){
       if(key(duplicate)!==key(q)||answer(duplicate)!==answer(q)){
-       conflicts.push({index,question_id:q.question_id,external_id:q.external_id||'',stem:String(q.stem||'').slice(0,300),uploaded_answer:answerLabel(q),formal_question_id:duplicate.question_id,formal_external_id:duplicate.external_id||'',formal_answer:answerLabel(duplicate)});
+       pendingCandidates.push({question:q,formal:duplicate});
        continue;
       }
       duplicates++;resolved.push({id:`${delta.batch_id}/${q.question_id}`,question_id:q.question_id,status:'merged',target_id:duplicate.question_id,duplicate:true});
     }else{formal.push({...q,status:record.status_mode==='preserve'?q.status:'verified'});added++;addedQuestionIds.push(q.question_id);resolved.push({id:`${delta.batch_id}/${q.question_id}`,question_id:q.question_id,status:'merged',target_id:q.question_id});}
     }
-    if(conflicts.length)deny(409,'ANSWER_CONFLICT',`上传题目与正式题库有 ${conflicts.length} 题答案冲突，未合并任何题目`,{conflicts});
     const mergedAt=new Date(clock()).toISOString();
     const uploaderAccountId=record.uploader_account_id||auth.account_id||auth.maintainer_id||auth.openid;
     const uploaderRealName=uploaderName(record.uploader_real_name,auth.real_name);
     const uploaderNickname=uploaderName(record.uploader_nickname,auth.nickname);
     const uploaderAuthType=record.uploader_auth_type||(auth.password_account?'password':'key');
+    const pendingKnown=[...(s.pending_answers||[])];
+    const pendingAdded=[];
+    for(const {question:q,formal:duplicate} of pendingCandidates){
+     const same=pendingKnown.find(item=>item.formal_question_id===duplicate.question_id&&answer(item.answer)===answer(q));
+     if(same)continue;
+     const candidate={id:randomUUID(),formal_question_id:duplicate.question_id,formal_external_id:duplicate.external_id||'',
+      uploaded_question_id:q.question_id,uploaded_external_id:q.external_id||'',stem:String(q.stem||''),answer:q.answer,
+      explanation:typeof q.explanation==='string'?q.explanation:'',status:q.status,issues:Array.isArray(q.issues)?q.issues:[],
+      uploaded_answer:answerLabel(q),formal_answer:answerLabel(duplicate),submitted_by:uploaderAccountId,submitted_at:mergedAt,batch_id:delta.batch_id};
+     pendingAdded.push(candidate);pendingKnown.push(candidate);
+    }
+    s.pending_answers=[...(s.pending_answers||[]),...pendingAdded];
     s.batches=[...(s.batches||[]),record.submission_id];s.resolved=[...(s.resolved||[]),...resolved];
     s.merge_history=[...(s.merge_history||[]),{submission_id:record.submission_id,batch_id:delta.batch_id,merged_at:mergedAt,note:record.note||null,
-      question_count:qs.length,added_count:added,duplicate_count:duplicates,added_question_ids:addedQuestionIds,
+      question_count:qs.length,added_count:added,duplicate_count:duplicates,pending_count:pendingAdded.length,added_question_ids:addedQuestionIds,
       revision:s.revision+1,release_version:s.release_version,actor:sha256(auth.openid),uploader_account_id:uploaderAccountId,
       uploader_real_name:uploaderRealName,uploader_nickname:uploaderNickname,uploader_auth_type:uploaderAuthType}];
     const wasRolledBack=!!s.rollback;
@@ -146,8 +209,8 @@ function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission})
     s.merge_history.at(-1).release_name=s.release_name;
     try{
      const result=await commit(s,b,mergedAt,{kind:'merge',operator:{account_id:uploaderAccountId,real_name:uploaderRealName,nickname:uploaderNickname,auth_type:uploaderAuthType},
-      note:record.note||null,batch_id:delta.batch_id,question_count:qs.length,duplicate_count:duplicates,added:addedQuestionIds,revised:[],removed:[]});
-     return {manifest:result,merged:added>0,duplicate:false,merge:s.merge_history.at(-1)};
+      note:record.note||null,batch_id:delta.batch_id,question_count:qs.length,duplicate_count:duplicates,pending_count:pendingAdded.length,added:addedQuestionIds,revised:[],removed:[]});
+     return {manifest:result,merged:added>0||pendingAdded.length>0,duplicate:false,merge:s.merge_history.at(-1)};
     }catch(e){if(e.code!=='REVISION_CONFLICT')throw e;}
    }
    deny(409,'REVISION_CONFLICT','其他维护者正在更新，请重试同一上传批次');
@@ -259,7 +322,7 @@ function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission})
     // question content from a version created before a rename.
     const restored=structuredClone(target.formal).map(q=>({...q,bank:s.name})),changes=diffQuestionIds(s.formal,restored);
     const rolledAt=new Date(clock()).toISOString(),releaseId=target.name===s.name&&target.release_id?target.release_id:sha256(JSON.stringify(restored));
-    s.formal=restored;s.pending=[];s.resolved=structuredClone(target.resolved||[]);s.batches=structuredClone(target.batches||[]);s.merge_history=structuredClone(target.merge_history||[]);s.seed_uploader_account_id=null;s.seed_uploader_real_name=null;
+    s.formal=restored;s.pending=[];s.pending_answers=[];s.resolved=structuredClone(target.resolved||[]);s.batches=structuredClone(target.batches||[]);s.merge_history=structuredClone(target.merge_history||[]);s.seed_uploader_account_id=null;s.seed_uploader_real_name=null;
     s.release_version=target.release_version;s.release_version_label=target.release_version_label||`v${target.release_version}`;s.merged_at=target.merged_at||rolledAt;s.release_id=releaseId;
     s.release_name=releaseName(rolledAt,s.name,'回退',s.release_version,s.bank_id,releaseId);
     s.rollback={target_revision:target.revision,from_revision:s.revision,rolled_back_at:rolledAt,actor:sha256(auth.openid)};s.rollback_at=rolledAt;

@@ -18,6 +18,7 @@ type Receipt = {
   status: 'merged' | 'duplicate';
   added_count: number;
   duplicate_count: number;
+  pending_count?: number;
   revision: number;
   release_version: number;
   release_version_label?: string;
@@ -117,7 +118,7 @@ function writeBatch(bankId: string, items: BatchItem[]): boolean {
   }
 }
 
-export function IntakeDialog({closing = false, access, catalog, currentBankId, onClose, onUploaded, onExclusiveChange}: {
+export function IntakeDialog({closing = false, access, catalog, currentBankId, onClose, onUploaded, onExclusiveChange, onOpenPendingReview}: {
   closing?: boolean;
   access: Access | undefined;
   catalog: CloudManifest[];
@@ -125,6 +126,7 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
   onClose: () => void;
   onUploaded: () => void;
   onExclusiveChange: (exclusive: boolean) => void;
+  onOpenPendingReview: () => void;
 }) {
   const banks = useMemo<UploadBank[]>(() => {
     if (!access) return [];
@@ -323,7 +325,8 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
         throw new Error('云端回执无效，请刷新题库确认结果');
       }
       setStage('done');
-      const alreadyExists = receipt.status === 'duplicate' || receipt.added_count === 0;
+      const pendingCount = receipt.pending_count || 0;
+      const alreadyExists = receipt.status === 'duplicate' || (receipt.added_count === 0 && pendingCount === 0);
       setUploaded({
         receipt,
         bank,
@@ -427,6 +430,7 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
       onBack={backToEdit}
       onContinue={continueEditing}
       onFinish={finish}
+      onOpenPendingReview={onOpenPendingReview}
     />;
   }
 
@@ -533,7 +537,7 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
   </div>;
 }
 
-function UploadExperience({closing = false, phase, stage, pending, uploaded, bank, error, conflicts, retryable, onRemoveConflicts, onRetry, onBack, onContinue, onFinish}: {
+function UploadExperience({closing = false, phase, stage, pending, uploaded, bank, error, conflicts, retryable, onRemoveConflicts, onRetry, onBack, onContinue, onFinish, onOpenPendingReview}: {
   closing?: boolean;
   phase: Exclude<Phase, 'edit'>;
   stage: Stage;
@@ -548,6 +552,7 @@ function UploadExperience({closing = false, phase, stage, pending, uploaded, ban
   onBack: () => void;
   onContinue: () => void;
   onFinish: () => void;
+  onOpenPendingReview: () => void;
 }) {
   const activeIndex = stage === 'wait' ? 1 : stage === 'send' ? 2 : stage === 'merge' ? 3 : 4;
   const label = uploaded?.receipt.release_version_label || `v${uploaded?.receipt.release_version || ''}`;
@@ -598,12 +603,12 @@ function UploadExperience({closing = false, phase, stage, pending, uploaded, ban
         <h1>上传完成</h1>
         <p className="upload-lead">{uploaded.duplicate
           ? '本批次题目云端均已有，没有重复合并。'
-          : `本批次 ${uploaded.questions.length} 题已提交，云端完成合并。`}</p>
+          : `本批次 ${uploaded.questions.length} 题已提交，云端完成处理${(uploaded.receipt.pending_count || 0) > 0 ? `，${uploaded.receipt.pending_count} 题进入待审核` : ''}。`}</p>
 
         <dl className="upload-summary">
           <div><dt>题库</dt><dd>{uploaded.bank.name}</dd></div>
           <div><dt>本批次</dt><dd>{uploaded.questions.length} 题</dd></div>
-          <div><dt>结果</dt><dd>{uploaded.duplicate ? '已存在，未重复合并' : `新增 ${added} 题${skipped ? ` · 跳过 ${skipped} 题重复` : ''}`}</dd></div>
+          <div><dt>结果</dt><dd>{uploaded.duplicate ? '已存在，未重复合并' : `新增 ${added} 题${skipped ? ` · 跳过 ${skipped} 题重复` : ''}${(uploaded.receipt.pending_count || 0) > 0 ? ` · 待审核 ${uploaded.receipt.pending_count} 题` : ''}`}</dd></div>
           <div><dt>正式版本</dt><dd>{label}</dd></div>
         </dl>
         <div className="upload-question">
@@ -616,8 +621,13 @@ function UploadExperience({closing = false, phase, stage, pending, uploaded, ban
           </ul>
           {uploaded.questions.length > 8 && <small>另有 {uploaded.questions.length - 8} 题已合并。</small>}
         </div>
+        {(uploaded.receipt.pending_count || 0) > 0 && <div className="upload-pending-callout">
+          <b>{uploaded.receipt.pending_count} 题进入待审核</b>
+          <p>这些题与正式题库的答案不同，题库继续显示原答案，审核选择后才会更新。</p>
+        </div>}
         <div className="upload-actions">
-          <button className="primary" type="button" onClick={onFinish}>完成并返回</button>
+          {(uploaded.receipt.pending_count || 0) > 0 && <button className="primary" type="button" onClick={onOpenPendingReview}>去审核（{uploaded.receipt.pending_count}）</button>}
+          <button className={(uploaded.receipt.pending_count || 0) > 0 ? '' : 'primary'} type="button" onClick={onFinish}>完成并返回</button>
           <button type="button" onClick={onContinue}>继续录题</button>
         </div>
         <p className="upload-footnote">题目已经进入云端正式题库，其他客户端在下次同步或刷新后可见。</p>
