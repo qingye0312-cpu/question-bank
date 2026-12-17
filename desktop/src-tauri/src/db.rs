@@ -69,7 +69,7 @@ impl Store {
           CREATE VIRTUAL TABLE IF NOT EXISTS search_short_vocab USING fts5vocab(search_short, 'row');
           CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,bank_id TEXT NOT NULL,question_id TEXT NOT NULL,data TEXT NOT NULL,at TEXT NOT NULL,reason TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS snapshots(bank_id TEXT PRIMARY KEY,bank TEXT NOT NULL,questions TEXT NOT NULL);
-          CREATE TABLE IF NOT EXISTS review_pending(bank_id TEXT NOT NULL,question_id TEXT NOT NULL,original TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,PRIMARY KEY(bank_id,question_id));
+          CREATE TABLE IF NOT EXISTS review_pending(bank_id TEXT NOT NULL,question_id TEXT NOT NULL,original TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,delete_requested INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(bank_id,question_id));
           ").map_err(err)?;
         // v2 records the imported version so rollback cannot erase later edits.
         let mut c = s.conn()?;
@@ -88,6 +88,7 @@ impl Store {
         crate::drafts::initialize(&s.conn()?)?;
         crate::cloud::initialize(&s.conn()?)?;
         crate::promotion::initialize(&s.conn()?)?;
+        crate::review::initialize(&s.conn()?)?;
         s.conn()?
             .execute_batch("PRAGMA user_version=4;")
             .map_err(err)?;
@@ -263,6 +264,9 @@ impl Store {
                 sql.push_str(&format!(" AND {col}=?"));
                 values.push(val.clone().into());
             }
+        }
+        if q.status != "pending_review" {
+            sql.push_str(" AND NOT EXISTS(SELECT 1 FROM review_pending rp WHERE rp.bank_id=q.bank_id AND rp.question_id=q.id AND rp.delete_requested=1)");
         }
         if !q.status.is_empty() {
             match q.status.as_str() {

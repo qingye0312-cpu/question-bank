@@ -168,6 +168,8 @@ pub fn run() {
             commands::review::pending_review_count,
             commands::review::clear_pending_reviews,
             commands::review::discard_pending_reviews,
+            commands::review::stage_review_delete,
+            commands::review::cancel_pending_delete,
             commands::exchange::export_review_questions,
             commands::exchange::count_recorded_questions,
             commands::exchange::export_recorded_questions,

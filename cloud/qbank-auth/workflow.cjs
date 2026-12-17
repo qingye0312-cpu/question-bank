@@ -165,16 +165,21 @@ function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission})
     if(!Array.isArray(body.changes)||!body.changes.length||body.changes.length>200)deny(422,'REVIEW_INVALID','请选择需要审核的题目');
     const noteText=typeof body.note==='string'?body.note.trim():'';
     if(noteText.length>500)deny(422,'REVIEW_INVALID','审核备注不能超过 500 字');
-    const at=new Date(clock()).toISOString(),next=structuredClone(s),revised=[];
+    const at=new Date(clock()).toISOString(),next=structuredClone(s),revised=[];let touched=0;
     for(const change of body.changes){
      if(!change||typeof change.question_id!=='string'||!UUID.test(change.question_id))deny(422,'REVIEW_INVALID','题目 ID 无效');
-     if(!['verified','needs_review','unreviewed'].includes(change.status))deny(422,'REVIEW_INVALID','审核状态无效');
      const q=next.formal.find(item=>item.question_id===change.question_id);
      if(!q)deny(404,'QUESTION_NOT_FOUND','题目不存在或已删除');
      if(change.expected_base_revision!==undefined){
       if(!Number.isSafeInteger(change.expected_base_revision)||change.expected_base_revision<1)deny(422,'REVIEW_INVALID','题目修订号无效');
       if(Number(q.base_revision||1)!==change.expected_base_revision)deny(409,'QUESTION_CONFLICT','题目已被其他维护者更新，请刷新待上传后再试');
      }
+     if(change.delete===true){
+      if(change.status!==undefined&&!['verified','needs_review','unreviewed'].includes(change.status))deny(422,'REVIEW_INVALID','审核状态无效');
+      next.formal=next.formal.filter(item=>item.question_id!==change.question_id);
+      touched++;continue;
+     }
+     if(!['verified','needs_review','unreviewed'].includes(change.status))deny(422,'REVIEW_INVALID','审核状态无效');
      const referenceUrl=typeof change.reference_url==='string'?change.reference_url.trim():'';
      if(referenceUrl&&(referenceUrl.length>2000||!/^https?:\/\/\S+$/i.test(referenceUrl)))deny(422,'REVIEW_INVALID','引用网页必须是 http/https 链接');
      const referenceTitle=typeof change.reference_title==='string'?change.reference_title.trim().replace(/\s+/g,' ').slice(0,120):'';
@@ -201,8 +206,9 @@ function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission})
      q.base_revision=Number(q.base_revision||1)+1;q.updated_at=at;
      validateQuestion(q,next.name);
      if(!revised.includes(q.question_id))revised.push(q.question_id);
+     touched++;
     }
-    if(!revised.length)return manifestFor(b,s);
+    if(!touched)return manifestFor(b,s);
     const ids=diffQuestionIds(s.formal,next.formal);
     next.release_version=s.release_version+1;next.release_version_label=`v${next.release_version}`;
     next.merged_at=at;

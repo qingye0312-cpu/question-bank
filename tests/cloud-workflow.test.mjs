@@ -328,3 +328,26 @@ test('a unified review upload accepts staged final fields and rejects a stale ba
   assert.equal(stale.status,409);
   assert.equal(stale.data.error.code,'QUESTION_CONFLICT');
 });
+
+test('a review batch can delete a question and records it as removed',async()=>{
+  const s=setup(),token=await s.login();
+  const keep={...questions[0],question_id:randomUUID(),stem:'保留题目'};
+  const remove={...questions[0],question_id:randomUUID(),stem:'待删除题目'};
+  const seeded=await s.call('POST',`/v1/banks/${id}/seed`,{base_revision:0,questions:[keep,remove]},token);
+  assert.equal(seeded.status,200,JSON.stringify(seeded.data));
+  const before=await s.store.readState(id);
+  const response=await s.call('POST',`/v1/banks/${id}/review`,{base_revision:before.revision,note:'删除不合格题目',changes:[{
+    question_id:remove.question_id,delete:true,expected_base_revision:before.formal.find(item=>item.question_id===remove.question_id).base_revision,
+  }]},token);
+  assert.equal(response.status,200,JSON.stringify(response.data));
+  const state=await s.store.readState(id);
+  assert.equal(state.formal.length,1);
+  assert.equal(state.formal[0].question_id,keep.question_id);
+  assert.equal(state.release_version,before.release_version+1);
+  assert.deepEqual(state.operation_event.removed,[remove.question_id]);
+  assert.deepEqual(state.operation_event.revised,[]);
+  assert.equal(state.operation_event.note,'删除不合格题目');
+  const operations=await s.store.readOperations(id);
+  assert.equal(operations.revisions.at(-1).removed_count,1);
+  assert.ok(!Object.hasOwn(operations.question_index,remove.question_id));
+});

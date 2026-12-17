@@ -571,3 +571,31 @@ fn review_staging_updates_the_local_cache_and_holds_until_upload() {
     assert_eq!(restored.items[0].question.status, "needs_review");
     assert_eq!(restored.items[0].question.base_revision, original_base);
 }
+
+#[test]
+fn review_delete_staging_hides_the_question_and_can_be_cancelled() {
+    let (_dir, store) = setup();
+    let bank = store.create("审题删除测试").unwrap();
+    let mut q = sample();
+    q.question_id = uid();
+    q.stem = "拟删除的题目".into();
+    let qid = q.question_id.clone();
+    store.save(&bank, q).unwrap();
+    store.conn().unwrap().execute("UPDATE banks SET read_only=1 WHERE id=?1", [&bank]).unwrap();
+    assert_eq!(review::stage_delete(&store, &bank, &qid, Some("重复题")).unwrap(), 1);
+    let pending = review::pending_reviews(&store, &bank).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert!(pending[0].delete_requested);
+    let all = store.search(&Query { bank_id: bank.clone(), ..Default::default() }).unwrap();
+    assert!(all.items.is_empty(), "待删除题目不应继续出现在普通题目列表中");
+    let staged = store.search(&Query { bank_id: bank.clone(), status: "pending_review".into(), ..Default::default() }).unwrap();
+    assert_eq!(staged.items.len(), 1);
+    review::cancel_pending_delete(&store, &bank, &qid).unwrap();
+    assert_eq!(review::pending_count(&store, &bank).unwrap(), 0);
+    let restored = store.search(&Query { bank_id: bank.clone(), ..Default::default() }).unwrap();
+    assert_eq!(restored.items.len(), 1);
+    review::stage_delete(&store, &bank, &qid, None).unwrap();
+    review::discard_pending(&store, &bank).unwrap();
+    let restored = store.search(&Query { bank_id: bank, ..Default::default() }).unwrap();
+    assert_eq!(restored.items.len(), 1);
+}

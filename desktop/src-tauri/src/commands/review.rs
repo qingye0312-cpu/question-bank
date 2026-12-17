@@ -60,3 +60,34 @@ pub(crate) async fn discard_pending_reviews(s: State<'_, AppState>, bank_id: Str
     })
     .await
 }
+
+#[tauri::command]
+pub(crate) async fn stage_review_delete(
+    s: State<'_, AppState>,
+    bank_id: String,
+    question_id: String,
+    note: Option<String>,
+) -> Result<usize> {
+    let d = s.store.clone();
+    let lock = s.writes.clone();
+    blocking(move || {
+        let _g = lock.lock().map_err(err)?;
+        crate::review::stage_delete(&d, &bank_id, &question_id, note.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn cancel_pending_delete(
+    s: State<'_, AppState>,
+    bank_id: String,
+    question_id: String,
+) -> Result<()> {
+    let d = s.store.clone();
+    let lock = s.writes.clone();
+    blocking(move || {
+        let _g = lock.lock().map_err(err)?;
+        crate::review::cancel_pending_delete(&d, &bank_id, &question_id)
+    })
+    .await
+}

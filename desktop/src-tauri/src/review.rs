@@ -3,7 +3,7 @@
 use crate::db::{self, Store};
 use crate::model::{err, now, Question, Result};
 use regex::Regex;
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -14,6 +14,28 @@ pub struct PendingReview {
     pub note: String,
     pub created_at: String,
     pub expected_base_revision: u64,
+    pub delete_requested: bool,
+}
+
+pub fn initialize(c: &Connection) -> Result<()> {
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS review_pending(bank_id TEXT NOT NULL,question_id TEXT NOT NULL,original TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,delete_requested INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(bank_id,question_id));",
+    )
+    .map_err(err)?;
+    let mut st = c.prepare("PRAGMA table_info(review_pending)").map_err(err)?;
+    let mut has_delete = false;
+    let rows = st.query_map([], |r| r.get::<_, String>(1)).map_err(err)?;
+    for row in rows {
+        if row.map_err(err)? == "delete_requested" {
+            has_delete = true;
+        }
+    }
+    drop(st);
+    if !has_delete {
+        c.execute_batch("ALTER TABLE review_pending ADD COLUMN delete_requested INTEGER NOT NULL DEFAULT 0;")
+            .map_err(err)?;
+    }
+    Ok(())
 }
 
 fn status_line(status: &str) -> Result<&'static str> {
@@ -130,7 +152,7 @@ pub fn stage_review(
         Some(old) => {
             let next_note = if note_text.is_empty() { old } else { note_text.to_string() };
             tx.execute(
-                "UPDATE review_pending SET note=?1 WHERE bank_id=?2 AND question_id=?3",
+                "UPDATE review_pending SET note=?1, delete_requested=0 WHERE bank_id=?2 AND question_id=?3",
                 params![next_note, bank_id, question_id],
             )
             .map_err(err)?;
@@ -141,7 +163,7 @@ pub fn stage_review(
             }
             let original_json = serde_json::to_string(&original).map_err(err)?;
             tx.execute(
-                "INSERT INTO review_pending(bank_id,question_id,original,note,created_at) VALUES(?1,?2,?3,?4,?5)",
+                "INSERT INTO review_pending(bank_id,question_id,original,note,created_at,delete_requested) VALUES(?1,?2,?3,?4,?5,0)",
                 params![bank_id, question_id, original_json, note_text, now()],
             )
             .map_err(err)?;
@@ -162,7 +184,7 @@ pub fn pending_reviews(store: &Store, bank_id: &str) -> Result<Vec<PendingReview
     let c = store.conn()?;
     let mut st = c
         .prepare(
-            "SELECT p.question_id,p.note,p.created_at,p.original,q.data FROM review_pending p JOIN questions q ON q.bank_id=p.bank_id AND q.id=p.question_id WHERE p.bank_id=?1 AND q.deleted=0 ORDER BY p.created_at,p.question_id",
+            "SELECT p.question_id,p.note,p.created_at,p.original,q.data,p.delete_requested FROM review_pending p JOIN questions q ON q.bank_id=p.bank_id AND q.id=p.question_id WHERE p.bank_id=?1 AND q.deleted=0 ORDER BY p.created_at,p.question_id",
         )
         .map_err(err)?;
     let rows = st
@@ -173,12 +195,13 @@ pub fn pending_reviews(store: &Store, bank_id: &str) -> Result<Vec<PendingReview
                 r.get::<_, String>(2)?,
                 r.get::<_, String>(3)?,
                 r.get::<_, String>(4)?,
+                r.get::<_, bool>(5)?,
             ))
         })
         .map_err(err)?;
     let mut out = Vec::new();
     for row in rows {
-        let (question_id, note, created_at, original, data) = row.map_err(err)?;
+        let (question_id, note, created_at, original, data, delete_requested) = row.map_err(err)?;
         let original: Question = serde_json::from_str(&original).map_err(err)?;
         let question: Question = serde_json::from_str(&data).map_err(err)?;
         out.push(PendingReview {
@@ -188,6 +211,7 @@ pub fn pending_reviews(store: &Store, bank_id: &str) -> Result<Vec<PendingReview
             note,
             created_at,
             expected_base_revision: original.base_revision,
+            delete_requested,
         });
     }
     Ok(out)
@@ -203,6 +227,97 @@ pub fn pending_count(store: &Store, bank_id: &str) -> Result<usize> {
         )
         .map_err(err)?;
     Ok(count as usize)
+}
+
+pub fn stage_delete(store: &Store, bank_id: &str, question_id: &str, note: Option<&str>) -> Result<usize> {
+    let note_text = note.unwrap_or("").trim();
+    if note_text.chars().count() > 500 {
+        return Err("审核备注不能超过 500 字".into());
+    }
+    let bank = store.bank(bank_id)?;
+    if !bank.read_only {
+        return Err("仅云端题库可以进入审题待上传".into());
+    }
+    let mut c = store.conn()?;
+    let tx = c.transaction().map_err(err)?;
+    let data: Option<String> = tx
+        .query_row(
+            "SELECT data FROM questions WHERE bank_id=?1 AND id=?2 AND deleted=0",
+            params![bank_id, question_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(err)?;
+    let Some(data) = data else {
+        return Err("题目不存在或已删除".into());
+    };
+    let existing: Option<String> = tx
+        .query_row(
+            "SELECT note FROM review_pending WHERE bank_id=?1 AND question_id=?2",
+            params![bank_id, question_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(err)?;
+    match existing {
+        Some(old) => {
+            let next_note = if note_text.is_empty() { old } else { note_text.to_string() };
+            tx.execute(
+                "UPDATE review_pending SET note=?1, delete_requested=1 WHERE bank_id=?2 AND question_id=?3",
+                params![next_note, bank_id, question_id],
+            )
+            .map_err(err)?;
+        }
+        None => {
+            tx.execute(
+                "INSERT INTO review_pending(bank_id,question_id,original,note,created_at,delete_requested) VALUES(?1,?2,?3,?4,?5,1)",
+                params![bank_id, question_id, data, note_text, now()],
+            )
+            .map_err(err)?;
+        }
+    }
+    let count: i64 = tx
+        .query_row(
+            "SELECT count(*) FROM review_pending p JOIN questions q ON q.bank_id=p.bank_id AND q.id=p.question_id WHERE p.bank_id=?1 AND q.deleted=0",
+            [bank_id],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    tx.commit().map_err(err)?;
+    Ok(count as usize)
+}
+
+pub fn cancel_pending_delete(store: &Store, bank_id: &str, question_id: &str) -> Result<()> {
+    let mut c = store.conn()?;
+    let tx = c.transaction().map_err(err)?;
+    let pair: Option<(String, String)> = tx
+        .query_row(
+            "SELECT p.original,q.data FROM review_pending p JOIN questions q ON q.bank_id=p.bank_id AND q.id=p.question_id WHERE p.bank_id=?1 AND p.question_id=?2 AND q.deleted=0",
+            params![bank_id, question_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(err)?;
+    let Some((original, current)) = pair else {
+        return Err("没有待取消的删除".into());
+    };
+    let original: Question = serde_json::from_str(&original).map_err(err)?;
+    let current: Question = serde_json::from_str(&current).map_err(err)?;
+    if serde_json::to_string(&original).map_err(err)? == serde_json::to_string(&current).map_err(err)? {
+        tx.execute(
+            "DELETE FROM review_pending WHERE bank_id=?1 AND question_id=?2",
+            params![bank_id, question_id],
+        )
+        .map_err(err)?;
+    } else {
+        tx.execute(
+            "UPDATE review_pending SET delete_requested=0 WHERE bank_id=?1 AND question_id=?2",
+            params![bank_id, question_id],
+        )
+        .map_err(err)?;
+    }
+    tx.commit().map_err(err)?;
+    Ok(())
 }
 
 pub fn clear_pending(store: &Store, bank_id: &str) -> Result<usize> {
