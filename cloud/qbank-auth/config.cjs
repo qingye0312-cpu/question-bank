@@ -1,4 +1,5 @@
 'use strict';
+const fs = require('node:fs');
 const {UUID,HASH,object,fail,exact}=require('./common.cjs');
 function envJSON(env, name, fallback) {
   try { return JSON.parse(env[name] || fallback); }
@@ -23,9 +24,16 @@ function loadConfig(env) {
     || new Set(maintainers.map(m=>m.id)).size!==maintainers.length) fail(503,'CONFIG_INVALID','桌面维护者配置无效');
   const creators=envJSON(env,'QBANK_CLOUD_CREATORS','[]');
   if(!Array.isArray(creators)||creators.some(id=>!maintainers.some(m=>m.id===id)))fail(503,'CONFIG_INVALID','最高权限账号配置无效');
+  let latestClientVersion = null;
+  if (typeof env.QBANK_DESKTOP_LATEST_PATH === 'string' && env.QBANK_DESKTOP_LATEST_PATH) {
+    try {
+      const latest = JSON.parse(fs.readFileSync(env.QBANK_DESKTOP_LATEST_PATH, 'utf8'));
+      if (typeof latest?.version === 'string' && /^\d+\.\d+\.\d+$/.test(latest.version)) latestClientVersion = latest.version;
+    } catch { /* Upload checks report an unavailable version explicitly. */ }
+  }
   return { banks, origins, maintainers, creators, syncEnabled: env.QBANK_SYNC_ENABLED === 'true', appId: env.QBANK_TOKEN_ISSUER || 'qbank-selfhosted-v1',
     sessionSecret: env.QBANK_SESSION_SECRET || '', authVersion: env.QBANK_AUTH_VERSION || '1',
-    uploadsEnabled: env.QBANK_UPLOAD_ENABLED === 'true' };
+    uploadsEnabled: env.QBANK_UPLOAD_ENABLED === 'true', latestClientVersion };
 }
 function authChecks(config) {
   // Public diagnostics contain only fixed status labels, never environment values.

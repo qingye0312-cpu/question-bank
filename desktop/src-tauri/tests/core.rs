@@ -1,6 +1,7 @@
 use question_bank::{
     db::{self, Query, Store},
     exchange,
+    review,
     model::*,
 };
 use serde_json::json;
@@ -385,6 +386,7 @@ fn supported_exports_write_package_jsonl_and_print_formats() {
     store.save(&bank, sample()).unwrap();
     for format in [
         "package",
+        "json",
         "jsonl",
         "docx",
         "xlsx",
@@ -400,6 +402,9 @@ fn supported_exports_write_package_jsonl_and_print_formats() {
         );
         assert!(!std::fs::read(path).unwrap().is_empty(), "{format}");
     }
+    let json_path = dir.path().join("export-json");
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(json_path).unwrap()).unwrap();
+    assert!(value.is_array(), "json export must be an array");
 }
 
 #[test]
@@ -468,4 +473,129 @@ fn migrated_bank_exports_all_supported_formats_without_losing_uncertain_answers(
         );
         assert!(!std::fs::read(path).unwrap().is_empty(), "{format}");
     }
+}
+
+#[test]
+fn review_export_keeps_only_unverified_questions() {
+    let (dir, store) = setup();
+    let bank = store.create("待审核导出").unwrap();
+    let mut verified = sample();
+    verified.question_id = uid();
+    verified.stem = "已核对题目".into();
+    verified.status = "verified".into();
+    store.save(&bank, verified).unwrap();
+    let mut pending = sample();
+    pending.question_id = uid();
+    pending.stem = "待审核题目".into();
+    pending.status = "needs_review".into();
+    pending.issues = vec!["测试待审核".into()];
+    store.save(&bank, pending).unwrap();
+    let path = dir.path().join("review.json");
+    assert_eq!(
+        exchange::export_review_questions(&store, &[bank.clone()], &path).unwrap(),
+        1
+    );
+    let value: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let rows = value.as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["status"], "needs_review");
+    assert_eq!(rows[0]["stem"], "待审核题目");
+}
+
+#[test]
+fn unverified_search_filter_keeps_unreviewed_and_needs_review() {
+    let (_dir, store) = setup();
+    let bank = store.create("状态过滤").unwrap();
+    for (stem, status) in [
+        ("未核对题", "unreviewed"),
+        ("此答案仅供参考题", "needs_review"),
+        ("已核对题", "verified"),
+    ] {
+        let mut q = sample();
+        q.question_id = uid();
+        q.stem = stem.into();
+        q.status = status.into();
+        if status == "needs_review" { q.issues = vec!["待人工审验".into()]; }
+        store.save(&bank, q).unwrap();
+    }
+    let hits = store.search(&db::Query { bank_id: bank, status: "unverified".into(), ..Default::default() }).unwrap();
+    assert_eq!(hits.items.len(), 2);
+    assert!(hits.items.iter().all(|hit| hit.question.status != "verified"));
+}
+
+#[test]
+fn review_staging_updates_the_local_cache_and_holds_until_upload() {
+    let (_dir, store) = setup();
+    let bank = store.create("审题待上传测试").unwrap();
+    let mut q = sample();
+    q.question_id = uid();
+    q.stem = "待人工审题的题目".into();
+    q.status = "needs_review".into();
+    q.issues = vec!["需要官方资料核验".into()];
+    q.explanation = "解析：测试。\n\n复核状态：需人工审验。".into();
+    let original_base = q.base_revision;
+    let qid = q.question_id.clone();
+    store.save(&bank, q).unwrap();
+    store.conn().unwrap().execute("UPDATE banks SET read_only=1 WHERE id=?1", [&bank]).unwrap();
+    let ref_url = "https://example.com/official-spec";
+    let count = review::stage_review(&store, &bank, &qid, "needs_review", Some(ref_url), Some("官方规范"), Some("人工审题测试")).unwrap();
+    assert_eq!(count, 1);
+    let pending = review::pending_reviews(&store, &bank).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].expected_base_revision, original_base);
+    assert_eq!(pending[0].question.status, "needs_review");
+    assert!(pending[0].question.explanation.contains(ref_url));
+    assert_eq!(pending[0].note, "人工审题测试");
+    let unverified = store.search(&Query { bank_id: bank.clone(), status: "unverified".into(), ..Default::default() }).unwrap();
+    assert!(unverified.items.is_empty(), "待上传题目不应继续留在未审核列表");
+    let staged = store.search(&Query { bank_id: bank.clone(), status: "pending_review".into(), ..Default::default() }).unwrap();
+    assert_eq!(staged.items.len(), 1);
+    assert_eq!(staged.items[0].question.question_id, qid);
+    assert!(staged.items[0].question.explanation.contains("复核状态：需人工审验。"));
+
+    review::stage_review(&store, &bank, &qid, "verified", None, None, Some("人工审题测试")).unwrap();
+    let pending = review::pending_reviews(&store, &bank).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].expected_base_revision, original_base);
+    assert_eq!(pending[0].question.status, "verified");
+    assert!(pending[0].question.issues.is_empty());
+    assert!(pending[0].question.explanation.contains("复核状态：已核对。"));
+    assert_eq!(pending[0].question.base_revision, original_base + 2);
+
+    let discarded = review::discard_pending(&store, &bank).unwrap();
+    assert_eq!(discarded, 1);
+    assert_eq!(review::pending_count(&store, &bank).unwrap(), 0);
+    let restored = store.search(&Query { bank_id: bank, status: "unverified".into(), ..Default::default() }).unwrap();
+    assert_eq!(restored.items.len(), 1);
+    assert_eq!(restored.items[0].question.status, "needs_review");
+    assert_eq!(restored.items[0].question.base_revision, original_base);
+}
+
+#[test]
+fn review_delete_staging_hides_the_question_and_can_be_cancelled() {
+    let (_dir, store) = setup();
+    let bank = store.create("审题删除测试").unwrap();
+    let mut q = sample();
+    q.question_id = uid();
+    q.stem = "拟删除的题目".into();
+    let qid = q.question_id.clone();
+    store.save(&bank, q).unwrap();
+    store.conn().unwrap().execute("UPDATE banks SET read_only=1 WHERE id=?1", [&bank]).unwrap();
+    assert_eq!(review::stage_delete(&store, &bank, &qid, Some("重复题")).unwrap(), 1);
+    let pending = review::pending_reviews(&store, &bank).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert!(pending[0].delete_requested);
+    let all = store.search(&Query { bank_id: bank.clone(), ..Default::default() }).unwrap();
+    assert!(all.items.is_empty(), "待删除题目不应继续出现在普通题目列表中");
+    let staged = store.search(&Query { bank_id: bank.clone(), status: "pending_review".into(), ..Default::default() }).unwrap();
+    assert_eq!(staged.items.len(), 1);
+    review::cancel_pending_delete(&store, &bank, &qid).unwrap();
+    assert_eq!(review::pending_count(&store, &bank).unwrap(), 0);
+    let restored = store.search(&Query { bank_id: bank.clone(), ..Default::default() }).unwrap();
+    assert_eq!(restored.items.len(), 1);
+    review::stage_delete(&store, &bank, &qid, None).unwrap();
+    review::discard_pending(&store, &bank).unwrap();
+    let restored = store.search(&Query { bank_id: bank, ..Default::default() }).unwrap();
+    assert_eq!(restored.items.len(), 1);
 }

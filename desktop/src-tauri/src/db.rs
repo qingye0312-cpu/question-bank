@@ -27,6 +27,8 @@ pub struct Query {
     #[serde(default)]
     pub kind: String,
     #[serde(default)]
+    pub status: String,
+    #[serde(default)]
     pub after_rowid: i64,
 }
 #[derive(Serialize)]
@@ -67,6 +69,7 @@ impl Store {
           CREATE VIRTUAL TABLE IF NOT EXISTS search_short_vocab USING fts5vocab(search_short, 'row');
           CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,bank_id TEXT NOT NULL,question_id TEXT NOT NULL,data TEXT NOT NULL,at TEXT NOT NULL,reason TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS snapshots(bank_id TEXT PRIMARY KEY,bank TEXT NOT NULL,questions TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS review_pending(bank_id TEXT NOT NULL,question_id TEXT NOT NULL,original TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,delete_requested INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(bank_id,question_id));
           ").map_err(err)?;
         // v2 records the imported version so rollback cannot erase later edits.
         let mut c = s.conn()?;
@@ -85,6 +88,7 @@ impl Store {
         crate::drafts::initialize(&s.conn()?)?;
         crate::cloud::initialize(&s.conn()?)?;
         crate::promotion::initialize(&s.conn()?)?;
+        crate::review::initialize(&s.conn()?)?;
         s.conn()?
             .execute_batch("PRAGMA user_version=4;")
             .map_err(err)?;
@@ -261,6 +265,19 @@ impl Store {
                 values.push(val.clone().into());
             }
         }
+        if q.status != "pending_review" {
+            sql.push_str(" AND NOT EXISTS(SELECT 1 FROM review_pending rp WHERE rp.bank_id=q.bank_id AND rp.question_id=q.id AND rp.delete_requested=1)");
+        }
+        if !q.status.is_empty() {
+            match q.status.as_str() {
+                "unverified" => sql.push_str(" AND q.status<>'verified' AND NOT EXISTS(SELECT 1 FROM review_pending rp WHERE rp.bank_id=q.bank_id AND rp.question_id=q.id)"),
+                "pending_review" => sql.push_str(" AND EXISTS(SELECT 1 FROM review_pending rp WHERE rp.bank_id=q.bank_id AND rp.question_id=q.id)"),
+                _ => {
+                    sql.push_str(" AND q.status=?");
+                    values.push(q.status.clone().into());
+                }
+            }
+        }
         for (table, expr) in groups.iter().skip(1) {
             sql.push_str(&format!(" AND EXISTS(SELECT 1 FROM {table} WHERE {table}.rowid=q.rowid AND {table} MATCH ?)"));
             values.push(expr.clone().into());
@@ -308,7 +325,7 @@ impl Store {
     pub fn save(&self, bank_id: &str, mut q: Question) -> Result<String> {
         let bank = self.bank(bank_id)?;
         if bank.read_only {
-            return Err("发布题库只读，请先建立可编辑副本".into());
+            return Err("云端题库只读，不能直接修改".into());
         }
         let is_draft: bool = self
             .conn()?
@@ -387,7 +404,7 @@ impl Store {
         let tx = c.transaction().map_err(err)?;
         let (bank_id,data,readonly):(String,String,bool)=tx.query_row("SELECT q.bank_id,q.data,b.read_only FROM questions q JOIN banks b ON b.id=q.bank_id WHERE q.rowid=?1",[rowid],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(err)?;
         if readonly {
-            return Err("发布题库只读，请先建立可编辑副本".into());
+            return Err("云端题库只读，不能直接删除题目".into());
         }
         let q: Question = serde_json::from_str(&data).map_err(err)?;
         let frozen:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM intake_entries e JOIN intake_transfers t ON t.batch_id=e.batch_id WHERE e.bank_id=?1 AND e.question_id=?2 AND t.endpoint<>'')",params![bank_id,q.question_id],|r|r.get(0)).map_err(err)?;
@@ -411,6 +428,17 @@ impl Store {
     }
     pub fn fork(&self, id: &str) -> Result<String> {
         let bank = self.bank(id)?;
+        let has_cloud_snapshot: bool = self
+            .conn()?
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM cloud_snapshots WHERE bank_id=?1) OR EXISTS(SELECT 1 FROM cloud_baselines WHERE bank_id=?1)",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(err)?;
+        if bank.read_only || has_cloud_snapshot {
+            return Err("云端题库不能创建本地副本".into());
+        }
         let mut qs = self.questions(id)?;
         let new = uid();
         let mut c = self.conn()?;

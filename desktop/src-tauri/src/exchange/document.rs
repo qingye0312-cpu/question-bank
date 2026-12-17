@@ -143,7 +143,7 @@ pub fn write_print_docx(name: &str, qs: &[Question], mode: &str) -> Result<Vec<u
                 },
                 answer,
                 if q.status != "verified" {
-                    "（待核实）"
+                    "（此答案仅供参考）"
                 } else {
                     ""
                 }

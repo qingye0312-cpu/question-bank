@@ -88,7 +88,7 @@ pub fn export_filtered(
     let qs = if let Some(mut query) = filter {
         if format == "package" {
             return Err(
-                "离线发布包必须包含完整题库，请选择 Word、Excel 或 JSONL 导出筛选结果".into(),
+                "离线发布包必须包含完整题库，请选择 Word、Excel、JSON 或 JSONL 导出筛选结果".into(),
             );
         }
         query.bank_id = id.into();
@@ -112,6 +112,7 @@ pub fn export_filtered(
     let bank = db::get_bank(&c, id)?;
     let bytes = match format {
         "package" => package_bytes(&bank, &qs)?,
+        "json" => serde_json::to_vec_pretty(&qs).map_err(err)?,
         "jsonl" => jsonl(&qs)?,
         "docx" => write_docx(&bank.name, &qs)?,
         "docx-study" | "docx-exam" | "docx-answers" => write_print_docx(&bank.name, &qs, format)?,
@@ -119,6 +120,17 @@ pub fn export_filtered(
         _ => return Err("未知导出格式".into()),
     };
     c.execute_batch("COMMIT").map_err(err)?;
+    atomic_write(path, &bytes)?;
+    Ok(qs.len())
+}
+
+pub fn export_review_questions(store: &Store, bank_ids: &[String], path: &Path) -> Result<usize> {
+    let c = store.conn()?;
+    let mut qs = Vec::new();
+    for id in bank_ids {
+        qs.extend(db::questions(&c, id)?.into_iter().filter(|q| q.status != "verified"));
+    }
+    let bytes = serde_json::to_vec_pretty(&qs).map_err(err)?;
     atomic_write(path, &bytes)?;
     Ok(qs.len())
 }

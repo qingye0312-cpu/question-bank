@@ -5,6 +5,7 @@ node_modules/
 
 # Build output and generated Tauri/OCR resources
 dist/
+/web/dist/
 target/
 /build/
 /desktop/src-tauri/target/

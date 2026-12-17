@@ -9,7 +9,7 @@ const bankId='ad50971f-66af-51c2-bb0e-dc798b03b369',key='d'.repeat(64);
 const password='StrongPass123';
 
 function setup(){
- const current=new Map(),history=new Map(),records=new Map();
+ const current=new Map(),history=new Map(),records=new Map(),operationFiles=new Map();
  const env={QBANK_SESSION_SECRET:'a'.repeat(64),QBANK_UPLOAD_ENABLED:'true',QBANK_SYNC_ENABLED:'true',
   QBANK_BANKS:JSON.stringify([{bank_id:bankId,name:'测试库'}]),QBANK_CLOUD_CREATORS:JSON.stringify(['maintainer-owner']),
   QBANK_MAINTAINERS:JSON.stringify([{id:'maintainer-owner',key_sha256:sha256(key),grants:{[bankId]:['upload','merge']}}])};
@@ -19,6 +19,8 @@ function setup(){
   async readStateAt(id,revision){const value=history.get(`${id}/${revision}`);return value?structuredClone(value):null;},
   async listStates(id){return [...history.values()].filter(value=>value.bank_id===id).sort((a,b)=>b.revision-a.revision).map(value=>structuredClone(value));},
   async createSubmission(path,record){if(records.has(path))return {record:records.get(path),created:false};records.set(path,structuredClone(record));return {record,created:true};},
+  async readOperations(id){return operationFiles.has(id)?structuredClone(operationFiles.get(id)):null;},
+  async writeOperations(value){operationFiles.set(value.bank_id,structuredClone(value));return true;},
  };
  const handler=createHandler({env:()=>env,store,parseDelta,validateStandardQuestion,parseModelReply});
  const call=async(method,path,body,token)=>{const response=await handler({httpMethod:method,path,headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:response.statusCode,data:JSON.parse(response.body)}};
@@ -93,6 +95,24 @@ test('phone accounts keep one desktop and one Mini Program session, evicting onl
  assert.equal((await s.call('GET','/v1/me',undefined,desktopTwo.data.access_token)).status,200);
  assert.equal((await s.call('POST','/v1/auth/refresh',{refresh_token:desktopTwo.data.refresh_token})).status,200);
  assert.equal((await s.call('GET','/v1/me',undefined,miniTwo.data.access_token)).status,200);
+});
+
+test('web sessions use an independent slot and cannot evict desktop or Mini Program sessions',async()=>{
+ const s=setup(),created=await s.register(),admin=await s.admin();
+ assert.equal((await s.call('POST',`/v1/maintainer-applications/${created.data.application.id}/decision`,{decision:'approve'},admin)).status,200);
+ assert.equal((await s.login('13812345678',password,'tablet')).data.error.code,'CLIENT_INVALID');
+ const desktop=await s.login('13812345678',password,'desktop');
+ const mini=await s.login('13812345678',password,'miniprogram');
+ const webOne=await s.login('13812345678',password,'web');
+ assert.equal(webOne.status,200);assert.equal(webOne.data.status,'approved');
+ assert.equal((await s.call('GET','/v1/me',undefined,webOne.data.access_token)).data.auth_type,'password');
+ const webTwo=await s.login('13812345678',password,'web');
+ assert.equal(webTwo.status,200);
+ assert.equal((await s.call('GET','/v1/me',undefined,webOne.data.access_token)).status,401);
+ assert.equal((await s.call('POST','/v1/auth/refresh',{refresh_token:webOne.data.refresh_token})).status,401);
+ assert.equal((await s.call('GET','/v1/me',undefined,desktop.data.access_token)).status,200);
+ assert.equal((await s.call('GET','/v1/me',undefined,mini.data.access_token)).status,200);
+ assert.equal((await s.call('GET','/v1/me',undefined,webTwo.data.access_token)).status,200);
 });
 
 test('password tokens issued before device-slot tracking are rejected',async()=>{

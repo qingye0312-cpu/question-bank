@@ -4,7 +4,7 @@ import {emptyReply,parseDraft,parseModelReply,editedReplyText,intakeMetadata,typ
 export type FieldIssue={field:string;message:string};
 export type DraftRecord={id:string;bankId:string;revision:number;recordedAt:string;updatedAt:string;
  raw:string;original:string;reply:ModelReply|null;metadata:IntakeMetadata;sourceIssues:FieldIssue[];
- issues:FieldIssue[];removed:boolean;submissionId:string;publishedAt?:string;question?:IntakeQuestion};
+ issues:FieldIssue[];removed:boolean;submissionId:string;publishedAt?:string;question?:IntakeQuestion;blocked?:string};
 export function newDraft(id:string,bankId:string,at=new Date().toISOString()):DraftRecord {
  return {id,bankId,revision:0,recordedAt:at,updatedAt:at,raw:'',original:'',reply:null,metadata:intakeMetadata(),sourceIssues:[],issues:[],removed:false,submissionId:''};
 }
@@ -17,7 +17,7 @@ export function parseModelText(raw:string):{reply:ModelReply|null;issues:FieldIs
  try {
   const reply=parseDraft(raw),value=JSON.parse(raw.trim().replace(/^\uFEFF/,'').replace(/^```(?:json)?\s*\n([\s\S]*?)\n```\s*$/i,'$1'));
   const issues:FieldIssue[]=[];
-  const keys=['format','type','stem','options','answer','answer_origin','explanation','model','warnings'];
+  const keys=['format','type','stem','options','answer','answer_origin','explanation','source_url','model','warnings'];
   for(const key of Object.keys(value))if(!keys.includes(key))issues.push({field:key,message:`原文额外字段 ${key} 已保留，请核实其内容`});
   if(value.format&&value.format!=='qbank-photo-question-1')issues.push({field:'format',message:'原文格式标识不符，请核实原文'});
   if(Array.isArray(value.options))value.options.forEach((o:unknown,i:number)=>{
