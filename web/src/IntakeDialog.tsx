@@ -25,6 +25,7 @@ type Receipt = {
 };
 
 type UploadResult = {receipt: Receipt};
+type UploadConflict = {index: number; question_id: string; external_id?: string; stem: string; uploaded_answer: string; formal_external_id?: string; formal_answer: string};
 type Phase = 'edit' | 'uploading' | 'success' | 'error';
 type Stage = 'wait' | 'send' | 'merge' | 'done';
 
@@ -147,6 +148,7 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
   const [uploadError, setUploadError] = useState('');
   const [retryable, setRetryable] = useState(false);
+  const [conflicts, setConflicts] = useState<UploadConflict[]>([]);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const uploading = useRef(false);
 
@@ -285,6 +287,7 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
     uploading.current = true;
     setUploadError('');
     setUploaded(null);
+    setConflicts([]);
     setMessage('');
     let built = reuse;
     if (!built) {
@@ -335,6 +338,11 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
     } catch (error) {
       const api = error instanceof ApiError ? error : null;
       setUploadError(error instanceof Error ? error.message : String(error));
+      const details = api?.code === 'ANSWER_CONFLICT' && api.details && typeof api.details === 'object'
+        ? (api.details as {conflicts?: unknown}).conflicts
+        : undefined;
+      setConflicts(Array.isArray(details) ? details.filter((item): item is UploadConflict => !!item && typeof item === 'object'
+        && typeof (item as UploadConflict).index === 'number' && typeof (item as UploadConflict).stem === 'string') : []);
       setRetryable(!api || api.status === 0 || api.status >= 500 || api.status === 429
         || api.code === 'REVISION_CONFLICT' || api.code === 'MERGE_UNAVAILABLE');
       setPhase('error');
@@ -352,14 +360,37 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
     onExclusiveChange(false);
     setPhase('edit');
     setUploadError('');
+    setConflicts([]);
     setPending(null);
     setStage('wait');
+    focusEditor();
+  }
+
+  function removeConflicts() {
+    if (!conflicts.length) return;
+    const indices = new Set(conflicts.map(item => item.index));
+    const ids = new Set(conflicts.map(item => item.question_id));
+    const next = batch.filter((item, index) => !indices.has(index) && !ids.has(pending?.questions[index]?.question_id || ''));
+    if (next.length === batch.length) {
+      setMessage('没有找到可删除的冲突题，请返回批次手动移除。');
+      return;
+    }
+    setBatch(next);
+    writeBatch(bankId, next);
+    onExclusiveChange(false);
+    setPhase('edit');
+    setConflicts([]);
+    setPending(null);
+    setUploadError('');
+    setStage('wait');
+    setMessage(`已删除 ${batch.length - next.length} 道冲突题，剩余 ${next.length} 题；可重新上传。`);
     focusEditor();
   }
 
   function continueEditing() {
     onExclusiveChange(false);
     setPhase('edit');
+    setConflicts([]);
     setText('');
     setReply(null);
     setParsedFrom('');
@@ -389,7 +420,9 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
       uploaded={uploaded}
       bank={bank}
       error={uploadError}
+      conflicts={conflicts}
       retryable={retryable}
+      onRemoveConflicts={removeConflicts}
       onRetry={() => void startUpload(pending || undefined)}
       onBack={backToEdit}
       onContinue={continueEditing}
@@ -500,7 +533,7 @@ export function IntakeDialog({closing = false, access, catalog, currentBankId, o
   </div>;
 }
 
-function UploadExperience({closing = false, phase, stage, pending, uploaded, bank, error, retryable, onRetry, onBack, onContinue, onFinish}: {
+function UploadExperience({closing = false, phase, stage, pending, uploaded, bank, error, conflicts, retryable, onRemoveConflicts, onRetry, onBack, onContinue, onFinish}: {
   closing?: boolean;
   phase: Exclude<Phase, 'edit'>;
   stage: Stage;
@@ -508,7 +541,9 @@ function UploadExperience({closing = false, phase, stage, pending, uploaded, ban
   uploaded: Uploaded | null;
   bank: UploadBank | undefined;
   error: string;
+  conflicts: UploadConflict[];
   retryable: boolean;
+  onRemoveConflicts: () => void;
   onRetry: () => void;
   onBack: () => void;
   onContinue: () => void;
@@ -592,10 +627,22 @@ function UploadExperience({closing = false, phase, stage, pending, uploaded, ban
         <div className="upload-result-icon error" aria-hidden="true"><AlertTriangle size={40}/></div>
         <p className="upload-eyebrow">上传结果</p>
         <h1>上传未完成</h1>
-        <p className="upload-lead">{error || '上传请求未能完成，请重试。'}</p>
+        <p className="upload-lead">{conflicts.length ? `发现 ${conflicts.length} 道答案冲突，整批未合并。` : (error || '上传请求未能完成，请重试。')}</p>
         <p className="upload-note">题目可能尚未写入云端；本机批次和输入内容仍保留，重试会复用同一批次，云端已保存时不会重复合并。</p>
+        {conflicts.length > 0 && <div className="upload-conflicts">
+          <h2>需要删除的冲突题</h2>
+          <ul>
+            {conflicts.map(item => <li key={`${item.index}-${item.question_id}`}>
+              <div><b>{item.formal_external_id || item.external_id || '冲突题'}</b><p>{item.stem}</p></div>
+              <small>本批答案：{item.uploaded_answer} · 正式答案：{item.formal_answer}</small>
+            </li>)}
+          </ul>
+          <p>删除后其余题可以重新上传；不会自动覆盖正式答案。</p>
+        </div>}
         <div className="upload-actions">
-          {retryable && <button className="primary" type="button" onClick={onRetry}>重试上传</button>}
+          {conflicts.length > 0
+            ? <button className="primary" type="button" onClick={onRemoveConflicts}><Trash2 size={16}/>删除这 {conflicts.length} 道冲突题</button>
+            : retryable && <button className="primary" type="button" onClick={onRetry}>重试上传</button>}
           <button type="button" onClick={onBack}>返回批次</button>
           <button type="button" onClick={onFinish}>关闭</button>
         </div>

@@ -208,6 +208,11 @@ test('conflicting answers reject the whole multi-question upload without a parti
  const text=deltaPackage(id,delta.name,randomUUID(),[added,conflict],new Date().toISOString());
  const response=await s.call('POST','/v1/uploads',encodeUpload(text),token);
  assert.equal(response.status,409,JSON.stringify(response.data));assert.equal(response.data.error.code,'ANSWER_CONFLICT');
+ assert.equal(response.data.error.details.conflicts.length,1);
+ assert.equal(response.data.error.details.conflicts[0].index,1);
+ assert.equal(response.data.error.details.conflicts[0].stem,base.stem);
+ assert.ok(response.data.error.details.conflicts[0].uploaded_answer);
+ assert.ok(response.data.error.details.conflicts[0].formal_answer);
  const state=await s.store.readState(id);assert.equal(state.revision,1);assert.equal(state.formal.length,1);assert.equal(state.merge_history.length,0);
 });
 

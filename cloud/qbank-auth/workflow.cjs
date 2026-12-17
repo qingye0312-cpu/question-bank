@@ -8,7 +8,17 @@ const {key,answer,releaseName,manifest,questionFile}=require('./projection.cjs')
 const {buildInitialOperation,appendOperation,diffQuestionIds}=require('./operations.cjs');
 const MAX_STATE_BYTES=4*1024*1024;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const deny=(status,code,message)=>{throw new HttpError(status,code,message)};
+const deny=(status,code,message,details)=>{throw new HttpError(status,code,message,details)};
+const answerLabel=(q)=>{
+ if(q.answer===null||q.answer===undefined)return '待核对';
+ if(typeof q.answer==='boolean')return q.answer?'正确':'错误';
+ if(Array.isArray(q.answer)){
+  const options=Array.isArray(q.options)?q.options:[];
+  const values=q.answer.map(key=>{const option=options.find(item=>item&&item.key===key);return option&&typeof option.content==='string'?option.content:key;});
+  return values.join('、')||'未作答';
+ }
+ return String(q.answer);
+};
 const uploaderName=(...values)=>values.map(value=>typeof value==='string'?value.trim():'').find(value=>value&&value!=='未记录')||'star';
 
 function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission}){
@@ -92,16 +102,19 @@ function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission})
      return {manifest:await manifestFor(b,s),merged:false,duplicate:true,merge:{...previous,duplicate:true}};
     }
     const qs=delta.payload.trim().split('\n').map(JSON.parse),formal=s.formal.map(q=>({...q}));
-    const resolved=[];let added=0,duplicates=0;const addedQuestionIds=[];
-    for(const q of qs){
+    const resolved=[];const conflicts=[];let added=0,duplicates=0;const addedQuestionIds=[];
+    for(const [index,q] of qs.entries()){
      validateQuestion(q,b.name);
      const duplicate=formal.find(existing=>existing.question_id===q.question_id||key(existing)===key(q));
      if(duplicate){
-      if(key(duplicate)!==key(q)||answer(duplicate)!==answer(q))
-       deny(409,'ANSWER_CONFLICT','上传题目与正式题库内容或答案冲突，未合并任何题目');
+      if(key(duplicate)!==key(q)||answer(duplicate)!==answer(q)){
+       conflicts.push({index,question_id:q.question_id,external_id:q.external_id||'',stem:String(q.stem||'').slice(0,300),uploaded_answer:answerLabel(q),formal_question_id:duplicate.question_id,formal_external_id:duplicate.external_id||'',formal_answer:answerLabel(duplicate)});
+       continue;
+      }
       duplicates++;resolved.push({id:`${delta.batch_id}/${q.question_id}`,question_id:q.question_id,status:'merged',target_id:duplicate.question_id,duplicate:true});
     }else{formal.push({...q,status:record.status_mode==='preserve'?q.status:'verified'});added++;addedQuestionIds.push(q.question_id);resolved.push({id:`${delta.batch_id}/${q.question_id}`,question_id:q.question_id,status:'merged',target_id:q.question_id});}
     }
+    if(conflicts.length)deny(409,'ANSWER_CONFLICT',`上传题目与正式题库有 ${conflicts.length} 题答案冲突，未合并任何题目`,{conflicts});
     const mergedAt=new Date(clock()).toISOString();
     const uploaderAccountId=record.uploader_account_id||auth.account_id||auth.maintainer_id||auth.openid;
     const uploaderRealName=uploaderName(record.uploader_real_name,auth.real_name);

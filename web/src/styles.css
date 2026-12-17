@@ -737,6 +737,15 @@ mark.hit { border-radius: 2px; padding: 0 1px; }
 .upload-summary div { background: var(--surface); padding: 11px 13px; }
 .upload-summary dt { font-size: 10.5px; color: var(--muted); letter-spacing: .06em; margin-bottom: 4px; }
 .upload-summary dd { margin: 0; font-size: 13px; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.upload-conflicts { margin: 16px 0 0; padding: 14px 16px; border: 1px solid var(--line); background: var(--paper); text-align: left; }
+.upload-conflicts h2 { font-family: var(--sans); font-size: 12px; color: var(--ink); margin: 0 0 8px; }
+.upload-conflicts ul { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow: auto; }
+.upload-conflicts li { padding: 10px 0; border-top: 1px solid var(--line); }
+.upload-conflicts li:first-child { border-top: 0; }
+.upload-conflicts li b { display: block; font-family: var(--mono); font-size: 10.5px; color: var(--amber); margin-bottom: 4px; }
+.upload-conflicts li p { margin: 0 0 5px; font-size: 12px; line-height: 1.65; color: var(--ink); overflow-wrap: anywhere; }
+.upload-conflicts li small { display: block; font-size: 11px; line-height: 1.6; color: var(--muted); }
+.upload-conflicts > p { margin: 10px 0 0; font-size: 11px; line-height: 1.6; color: var(--muted); }
 .upload-actions { display: flex; justify-content: center; gap: 9px; margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; flex-wrap: wrap; }
 .upload-actions button { border: 1px solid var(--line-strong); background: transparent; color: var(--ink-soft); border-radius: 3px; padding: 9px 16px; font-size: 12.5px; }
 .upload-actions .primary { background: var(--pine); border-color: var(--pine); color: var(--on-pine); }

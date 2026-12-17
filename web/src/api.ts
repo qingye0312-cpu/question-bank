@@ -4,11 +4,13 @@ export const API_ORIGIN = ((import.meta.env.VITE_QBANK_API_ORIGIN as string | un
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  constructor(message: string, status = 0, code = '') {
+  readonly details: unknown;
+  constructor(message: string, status = 0, code = '', details?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -54,12 +56,13 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
   if (!response.ok) {
     const error = payload && typeof payload === 'object' && !Array.isArray(payload)
-      ? (payload as {error?: {code?: unknown; message?: unknown}}).error
+      ? (payload as {error?: {code?: unknown; message?: unknown; details?: unknown}}).error
       : undefined;
     throw new ApiError(
       typeof error?.message === 'string' && error.message ? error.message : '云端请求未完成，请稍后重试',
       response.status,
       typeof error?.code === 'string' ? error.code : '',
+      error?.details,
     );
   }
   return payload as T;

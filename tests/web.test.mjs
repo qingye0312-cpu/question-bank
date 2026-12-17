@@ -198,3 +198,15 @@ test('URLs inside multi-line source blocks stay clickable', () => {
   assert.match(app, /className="canvas-explanation" ariaLabel="答案解析" linkify/);
   assert.match(css, /\.canvas-text-wrap > a/);
 });
+
+test('answer conflicts are listed on the upload failure page with a delete action', () => {
+  const dialog = read('web/src/IntakeDialog.tsx');
+  const api = read('web/src/api.ts');
+  const css = read('web/src/styles.css');
+  assert.match(api, /readonly details: unknown/);
+  assert.match(dialog, /UploadConflict/);
+  assert.match(dialog, /api\?\.code === 'ANSWER_CONFLICT'/);
+  assert.match(dialog, /删除这 \{conflicts\.length\} 道冲突题/);
+  assert.match(dialog, /本批答案：\{item\.uploaded_answer\} · 正式答案：\{item\.formal_answer\}/);
+  assert.match(css, /\.upload-conflicts/);
+});
