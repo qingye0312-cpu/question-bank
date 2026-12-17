@@ -4,10 +4,10 @@ import type {Question} from './types';
 import {FormulaText} from './formula';
 import {LinkifiedText} from './external-link';
 
-export function QuestionExplanation({question, className = ''}: {question: Question; className?: string}) {
+export function QuestionExplanation({question, className = '', showStatus = true}: {question: Question; className?: string; showStatus?: boolean}) {
   const {body, sources, needsReview} = useMemo(() => answerPresentation(question), [question]);
   return <div className={`question-explanation ${className}`}>
-    {(body || needsReview) && <div className="explanation-heading"><span>解析</span>{needsReview && <small className="answer-review-status">此答案仅供参考</small>}</div>}
+    {(body || needsReview) && <div className="explanation-heading"><span>解析</span>{showStatus && needsReview && <small className="answer-review-status">此答案仅供参考</small>}</div>}
     {body && <p className="explanation-text"><FormulaText text={body}/></p>}
     <details key={`${question.question_id}:${question.base_revision}`} className="answer-sources">
       <summary>答案来源</summary>

@@ -633,6 +633,9 @@ h1+p {
   display:flex;
   align-items:center;
   gap:0.538462rem}
+.answer-status { padding:.076923rem .384615rem; border-radius:.307692rem; font-size:.75rem; background:var(--surface-soft); color:var(--muted); }
+.answer-status.verified { background:var(--tint); color:var(--accent); }
+.answer-status.needs_review { background:var(--warning-bg); color:var(--warning); }
 .answer-heading button {
   font-size:0.769231rem;
   border:0;
