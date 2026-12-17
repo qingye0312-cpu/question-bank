@@ -1244,6 +1244,7 @@ input,select,textarea,fieldset { min-width:0; }
   padding:0.461538rem 0.923077rem;
   font-size:0.846154rem;
   font-weight:550}
+.review-upload:hover { background:var(--accent-hover) }
 .review-upload:disabled { opacity:.55 }
 .review-discard { border:0; background:none; color:var(--muted); font-size:0.8rem; padding:0.461538rem 0.307692rem }
 .review-pending-badge { padding:0.076923rem 0.384615rem; border-radius:0.307692rem; font-size:0.75rem; background:var(--tint); color:var(--accent); border:0.076923rem solid var(--accent-border) }

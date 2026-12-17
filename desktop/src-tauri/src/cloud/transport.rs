@@ -61,7 +61,7 @@ pub fn request(
 }
 
 fn allowed_path(path: &str) -> bool {
-    regex::Regex::new(r"^/(health|v1/(catalog|me|uploads|auth/(desktop|register|password-login|password-reset|refresh|logout)|maintainer-applications(/[0-9a-f-]{36}/decision)?|maintainer-accounts(/[0-9a-f-]{36}/(permissions|revoke|password-reset))?|banks/promote|banks/[0-9a-f-]{36}/(manifest|question-file|operations-file|rollback|seed)))$")
+    regex::Regex::new(r"^/(health|v1/(catalog|me|uploads|auth/(desktop|register|password-login|password-reset|refresh|logout)|maintainer-applications(/[0-9a-f-]{36}/decision)?|maintainer-accounts(/[0-9a-f-]{36}/(permissions|revoke|password-reset))?|banks/promote|banks/[0-9a-f-]{36}/(manifest|question-file|operations-file|review|rollback|seed)))$")
         .unwrap().is_match(path)
 }
 
@@ -79,10 +79,11 @@ mod tests {
             format!("/v1/maintainer-accounts/{id}/revoke"),
             format!("/v1/banks/{id}/question-file"),
             format!("/v1/banks/{id}/rollback"),
+            format!("/v1/banks/{id}/review"),
         ] {
             assert!(allowed_path(&path), "{path}");
         }
-        for action in ["review", "publish", "candidates", "snapshot"] {
+        for action in ["publish", "candidates", "snapshot"] {
             assert!(!allowed_path(&format!("/v1/banks/{id}/{action}")));
         }
         assert!(!allowed_path("/v1/auth/wechat"));
