@@ -131,11 +131,11 @@ export function ReviewPanel({bankId, question, pendingDelete = false, onReviewed
       <button type="button" disabled={disabled} onClick={() => void submit('needs_review')}>
         {busy === 'needs_review' ? '正在保存…' : '标为此答案仅供参考'}
       </button>
+      {pendingDelete
+        ? <button type="button" disabled={disabled} onClick={() => void cancelDelete()}>{busy === 'cancel-delete' ? '正在取消…' : '取消删除'}</button>
+        : <button type="button" className="review-delete" disabled={disabled} onClick={() => void removeQuestion()}>{busy === 'delete' ? '正在标记…' : '删除本题'}</button>}
     </div>
     {pendingDelete && <p className="review-delete-note">本题已加入待删除，统一上传后将从云端题库移除。</p>}
-    <div className="review-delete-row">{pendingDelete
-      ? <button type="button" disabled={disabled} onClick={() => void cancelDelete()}>{busy === 'cancel-delete' ? '正在取消…' : '取消删除'}</button>
-      : <button type="button" className="review-delete" disabled={disabled} onClick={() => void removeQuestion()}>{busy === 'delete' ? '正在标记…' : '删除本题'}</button>}</div>
     {error && <p className="review-error" role="alert">{error}</p>}
     {message && <p className="review-message" role="status">{message}</p>}
   </section>;
