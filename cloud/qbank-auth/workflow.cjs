@@ -171,18 +171,31 @@ function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission})
      if(!['verified','needs_review','unreviewed'].includes(change.status))deny(422,'REVIEW_INVALID','审核状态无效');
      const q=next.formal.find(item=>item.question_id===change.question_id);
      if(!q)deny(404,'QUESTION_NOT_FOUND','题目不存在或已删除');
+     if(change.expected_base_revision!==undefined){
+      if(!Number.isSafeInteger(change.expected_base_revision)||change.expected_base_revision<1)deny(422,'REVIEW_INVALID','题目修订号无效');
+      if(Number(q.base_revision||1)!==change.expected_base_revision)deny(409,'QUESTION_CONFLICT','题目已被其他维护者更新，请刷新待上传后再试');
+     }
      const referenceUrl=typeof change.reference_url==='string'?change.reference_url.trim():'';
      if(referenceUrl&&(referenceUrl.length>2000||!/^https?:\/\/\S+$/i.test(referenceUrl)))deny(422,'REVIEW_INVALID','引用网页必须是 http/https 链接');
      const referenceTitle=typeof change.reference_title==='string'?change.reference_title.trim().replace(/\s+/g,' ').slice(0,120):'';
      let explanation=typeof q.explanation==='string'?q.explanation:'';
-     const statusLine={verified:'复核状态：已核对。',needs_review:'复核状态：需人工审验。',unreviewed:'复核状态：未核对。'}[change.status];
-     if(/^\s*复核状态\s*[：:]/m.test(explanation))explanation=explanation.replace(/^\s*复核状态\s*[：:][^\n]*/gm,statusLine);
-     if(referenceUrl&&!explanation.includes(referenceUrl)){
-      const line=(referenceTitle?`${referenceTitle}：`:'')+referenceUrl;
-      const prefix=explanation.trimEnd();
-      explanation=(prefix?`${prefix}\n\n`:'')+`官方核对依据：\n${line}`;
+     let issues=change.status==='verified'?[]:q.issues;
+     if(change.explanation!==undefined){
+      if(typeof change.explanation!=='string'||change.explanation.length>200000)deny(422,'REVIEW_INVALID','题目解析内容无效');
+      explanation=change.explanation;
+      if(change.issues!==undefined&&change.status!=='verified'){
+       if(!Array.isArray(change.issues)||change.issues.length>200||change.issues.some(item=>typeof item!=='string'))deny(422,'REVIEW_INVALID','待审原因格式无效');
+       issues=change.issues;
+      }
+     }else{
+      const statusLine={verified:'复核状态：已核对。',needs_review:'复核状态：需人工审验。',unreviewed:'复核状态：未核对。'}[change.status];
+      if(/^\s*复核状态\s*[：:]/m.test(explanation))explanation=explanation.replace(/^\s*复核状态\s*[：:][^\n]*/gm,statusLine);
+      if(referenceUrl&&!explanation.includes(referenceUrl)){
+       const line=(referenceTitle?`${referenceTitle}：`:'')+referenceUrl;
+       const prefix=explanation.trimEnd();
+       explanation=(prefix?`${prefix}\n\n`:'')+`官方核对依据：\n${line}`;
+      }
      }
-     const issues=change.status==='verified'?[]:q.issues;
      if(q.status===change.status&&q.explanation===explanation&&JSON.stringify(q.issues)===JSON.stringify(issues))continue;
      q.status=change.status;q.explanation=explanation;q.issues=issues;
      q.base_revision=Number(q.base_revision||1)+1;q.updated_at=at;

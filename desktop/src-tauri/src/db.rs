@@ -69,6 +69,7 @@ impl Store {
           CREATE VIRTUAL TABLE IF NOT EXISTS search_short_vocab USING fts5vocab(search_short, 'row');
           CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,bank_id TEXT NOT NULL,question_id TEXT NOT NULL,data TEXT NOT NULL,at TEXT NOT NULL,reason TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS snapshots(bank_id TEXT PRIMARY KEY,bank TEXT NOT NULL,questions TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS review_pending(bank_id TEXT NOT NULL,question_id TEXT NOT NULL,original TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,PRIMARY KEY(bank_id,question_id));
           ").map_err(err)?;
         // v2 records the imported version so rollback cannot erase later edits.
         let mut c = s.conn()?;
@@ -264,11 +265,13 @@ impl Store {
             }
         }
         if !q.status.is_empty() {
-            if q.status == "unverified" {
-                sql.push_str(" AND q.status<>'verified'");
-            } else {
-                sql.push_str(" AND q.status=?");
-                values.push(q.status.clone().into());
+            match q.status.as_str() {
+                "unverified" => sql.push_str(" AND q.status<>'verified' AND NOT EXISTS(SELECT 1 FROM review_pending rp WHERE rp.bank_id=q.bank_id AND rp.question_id=q.id)"),
+                "pending_review" => sql.push_str(" AND EXISTS(SELECT 1 FROM review_pending rp WHERE rp.bank_id=q.bank_id AND rp.question_id=q.id)"),
+                _ => {
+                    sql.push_str(" AND q.status=?");
+                    values.push(q.status.clone().into());
+                }
             }
         }
         for (table, expr) in groups.iter().skip(1) {

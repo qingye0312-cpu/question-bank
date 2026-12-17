@@ -306,3 +306,25 @@ test('a highest-permission maintainer can add a reference page and approve an un
   assert.equal(operations.revisions.at(-1).kind,'state');
   assert.equal(operations.revisions.at(-1).changed_count,1);
 });
+
+test('a unified review upload accepts staged final fields and rejects a stale base revision',async()=>{
+  const s=setup(),token=await s.login();
+  const base=await seed(s,token,{status:'needs_review',issues:['待人工审验'],explanation:'解析：待审核。\n\n复核状态：需人工审验。'});
+  const finalExplanation='解析：待审核。\n\n复核状态：已核对。\n\n官方核对依据：\n官方文档：https://example.com/staged-doc';
+  const before=await s.store.readState(id);
+  const response=await s.call('POST',`/v1/banks/${id}/review`,{base_revision:before.revision,note:'统一上传待审核题目',changes:[{
+    question_id:base.question_id,status:'verified',explanation:finalExplanation,issues:[],expected_base_revision:base.base_revision,
+  }]},token);
+  assert.equal(response.status,200,JSON.stringify(response.data));
+  const state=await s.store.readState(id);
+  assert.equal(state.release_version,before.release_version+1);
+  const question=state.formal.find(item=>item.question_id===base.question_id);
+  assert.equal(question.explanation,finalExplanation);
+  assert.equal(question.status,'verified');
+  assert.equal(question.issues.length,0);
+  const stale=await s.call('POST',`/v1/banks/${id}/review`,{base_revision:state.revision,changes:[{
+    question_id:base.question_id,status:'verified',explanation:finalExplanation,issues:[],expected_base_revision:base.base_revision,
+  }]},token);
+  assert.equal(stale.status,409);
+  assert.equal(stale.data.error.code,'QUESTION_CONFLICT');
+});

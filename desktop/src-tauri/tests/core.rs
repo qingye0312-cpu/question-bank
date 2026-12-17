@@ -1,6 +1,7 @@
 use question_bank::{
     db::{self, Query, Store},
     exchange,
+    review,
     model::*,
 };
 use serde_json::json;
@@ -521,4 +522,52 @@ fn unverified_search_filter_keeps_unreviewed_and_needs_review() {
     let hits = store.search(&db::Query { bank_id: bank, status: "unverified".into(), ..Default::default() }).unwrap();
     assert_eq!(hits.items.len(), 2);
     assert!(hits.items.iter().all(|hit| hit.question.status != "verified"));
+}
+
+#[test]
+fn review_staging_updates_the_local_cache_and_holds_until_upload() {
+    let (_dir, store) = setup();
+    let bank = store.create("审题待上传测试").unwrap();
+    let mut q = sample();
+    q.question_id = uid();
+    q.stem = "待人工审题的题目".into();
+    q.status = "needs_review".into();
+    q.issues = vec!["需要官方资料核验".into()];
+    q.explanation = "解析：测试。\n\n复核状态：需人工审验。".into();
+    let original_base = q.base_revision;
+    let qid = q.question_id.clone();
+    store.save(&bank, q).unwrap();
+    store.conn().unwrap().execute("UPDATE banks SET read_only=1 WHERE id=?1", [&bank]).unwrap();
+    let ref_url = "https://example.com/official-spec";
+    let count = review::stage_review(&store, &bank, &qid, "needs_review", Some(ref_url), Some("官方规范"), Some("人工审题测试")).unwrap();
+    assert_eq!(count, 1);
+    let pending = review::pending_reviews(&store, &bank).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].expected_base_revision, original_base);
+    assert_eq!(pending[0].question.status, "needs_review");
+    assert!(pending[0].question.explanation.contains(ref_url));
+    assert_eq!(pending[0].note, "人工审题测试");
+    let unverified = store.search(&Query { bank_id: bank.clone(), status: "unverified".into(), ..Default::default() }).unwrap();
+    assert!(unverified.items.is_empty(), "待上传题目不应继续留在未审核列表");
+    let staged = store.search(&Query { bank_id: bank.clone(), status: "pending_review".into(), ..Default::default() }).unwrap();
+    assert_eq!(staged.items.len(), 1);
+    assert_eq!(staged.items[0].question.question_id, qid);
+    assert!(staged.items[0].question.explanation.contains("复核状态：需人工审验。"));
+
+    review::stage_review(&store, &bank, &qid, "verified", None, None, Some("人工审题测试")).unwrap();
+    let pending = review::pending_reviews(&store, &bank).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].expected_base_revision, original_base);
+    assert_eq!(pending[0].question.status, "verified");
+    assert!(pending[0].question.issues.is_empty());
+    assert!(pending[0].question.explanation.contains("复核状态：已核对。"));
+    assert_eq!(pending[0].question.base_revision, original_base + 2);
+
+    let discarded = review::discard_pending(&store, &bank).unwrap();
+    assert_eq!(discarded, 1);
+    assert_eq!(review::pending_count(&store, &bank).unwrap(), 0);
+    let restored = store.search(&Query { bank_id: bank, status: "unverified".into(), ..Default::default() }).unwrap();
+    assert_eq!(restored.items.len(), 1);
+    assert_eq!(restored.items[0].question.status, "needs_review");
+    assert_eq!(restored.items[0].question.base_revision, original_base);
 }

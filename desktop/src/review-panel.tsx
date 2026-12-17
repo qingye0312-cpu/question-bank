@@ -1,9 +1,17 @@
 import {useState} from 'react';
-import {cloudCall, syncDesktop} from './cloud-client';
-import {readManifest} from '../shared/sync';
+import {invoke} from '@tauri-apps/api/core';
 import type {Question} from './types';
 
 type ReviewStatus = 'verified' | 'needs_review' | 'unreviewed';
+
+export type PendingReview = {
+  bank_id: string;
+  question_id: string;
+  question: Question;
+  note: string;
+  created_at: string;
+  expected_base_revision: number;
+};
 
 export function ReviewPanel({bankId, question, onReviewed}: {
   bankId: string;
@@ -31,22 +39,18 @@ export function ReviewPanel({bankId, question, onReviewed}: {
     setError('');
     setMessage('');
     try {
-      const manifest = readManifest(await cloudCall<unknown>(`/v1/banks/${bankId}/manifest`));
-      await cloudCall(`/v1/banks/${bankId}/review`, {
-        base_revision: manifest.revision,
-        ...(note.trim() ? {note: note.trim()} : {}),
-        changes: [{
-          question_id: question.question_id,
-          status,
-          ...(reference ? {reference_url: reference} : {}),
-          ...(title.trim() ? {reference_title: title.trim()} : {}),
-        }],
-      }, true);
-      await syncDesktop(bankId);
-      const text = action === 'verified' ? '已通过审核，题目已更新'
-        : action === 'needs_review' ? '已标为此答案仅供参考'
-        : action === 'reference' ? '已添加引用网页'
-        : '已保存题目状态';
+      await invoke<number>('stage_review', {
+        bankId,
+        questionId: question.question_id,
+        status,
+        referenceUrl: reference || null,
+        referenceTitle: title.trim() || null,
+        note: note.trim() || null,
+      });
+      const text = action === 'verified' ? '已加入待上传：审核通过'
+        : action === 'needs_review' ? '已加入待上传：此答案仅供参考'
+        : action === 'reference' ? '已加入待上传：引用网页'
+        : '已加入待上传';
       setUrl('');
       setTitle('');
       setNote('');

@@ -11,6 +11,7 @@ pub mod library;
 pub mod model;
 pub mod ocr;
 pub mod promotion;
+pub mod review;
 mod tray_style;
 pub mod updater;
 use db::{Query, Results, Store};
@@ -162,6 +163,11 @@ pub fn run() {
             commands::library::delete_bank,
             commands::exchange::export_name,
             commands::exchange::export_bank,
+            commands::review::stage_review,
+            commands::review::pending_reviews,
+            commands::review::pending_review_count,
+            commands::review::clear_pending_reviews,
+            commands::review::discard_pending_reviews,
             commands::exchange::export_review_questions,
             commands::exchange::count_recorded_questions,
             commands::exchange::export_recorded_questions,

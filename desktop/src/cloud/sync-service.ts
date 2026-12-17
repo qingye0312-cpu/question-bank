@@ -8,11 +8,13 @@ export async function fetchCatalog():Promise<CloudManifest[]>{
  const catalog=result.banks.map(readManifest);if(new Set(catalog.map(b=>b.bank_id)).size!==catalog.length)throw Error('云端目录包含重复题库');return catalog;
 }
 const syncing=new Map<string,Promise<boolean>>();
+async function hasPendingReview(bankId:string){try{return await invoke<number>('pending_review_count',{bankId})>0}catch{return false}}
 export function syncDesktop(bankId:string,advertised?:CloudManifest):Promise<boolean>{
  const origin=cloudOrigin(),key=`${origin}/${bankId}`;
  if(syncing.has(key))return syncing.get(key)!;
  const checkOrigin=()=>{if(origin!==cloudOrigin())throw Error('服务地址已改变，本次同步已取消，原题库仍保留');};
  const task=(async()=>{
+  if(await hasPendingReview(bankId))return false;
   const m=readManifest(advertised||await cloudCall(`/v1/banks/${bankId}/manifest`));if(m.bank_id!==bankId)throw Error('题库身份不一致');
   checkOrigin();
   const versions=await invoke<{bank_id:string;revision:number;sha256:string}[]>('cloud_versions'),old=versions.find(v=>v.bank_id===bankId);
@@ -30,8 +32,10 @@ export function syncDesktop(bankId:string,advertised?:CloudManifest):Promise<boo
   {
    const includeOperations=!!cloudAccess(),[questionWrapper,operationsWrapper]=await Promise.all([cloudCall<unknown>(questionFilePath(m)),includeOperations?cloudCall<unknown>(operationsFilePath(m),undefined,true):Promise.resolve(null)]);
    const question=readQuestionFile(questionWrapper,m),operations=operationsWrapper?readOperationsFile(operationsWrapper,m):null;checkOrigin();
+   if(await hasPendingReview(bankId))return false;
    await invoke('cloud_clear_cached_snapshot',{bankIds:[bankId]});
    checkOrigin();
+   if(await hasPendingReview(bankId))return false;
    await invoke('cloud_apply',questionFileApplyPayload(questionWrapper,m));
    if(operations)await cacheOperations(bankId,operations);return true;
   }
@@ -42,14 +46,17 @@ export function reloadDesktopCache(bankId:string,advertised:CloudManifest):Promi
  const origin=cloudOrigin(),key=`${origin}/${bankId}`,previous=syncing.get(key);
  const checkOrigin=()=>{if(origin!==cloudOrigin())throw Error('服务地址已改变，本次重载已取消，原题库仍保留');};
  const task=(async()=>{
+  if(await hasPendingReview(bankId))throw Error('当前题库有待上传的审题修改，请先统一上传或放弃待上传后再重载。');
   if(previous){try{await previous}catch{/* Continue with a fresh download after the in-flight sync settles. */}}
   const m=readManifest(advertised);if(m.bank_id!==bankId)throw Error('题库身份不一致');
   checkOrigin();
   const includeOperations=!!cloudAccess(),[questionWrapper,operationsWrapper]=await Promise.all([cloudCall<unknown>(questionFilePath(m)),includeOperations?cloudCall<unknown>(operationsFilePath(m),undefined,true):Promise.resolve(null)]);
   readQuestionFile(questionWrapper,m);const operations=operationsWrapper?readOperationsFile(operationsWrapper,m):null;const payload=questionFileApplyPayload(questionWrapper,m);
   checkOrigin();
+  if(await hasPendingReview(bankId))throw Error('当前题库有待上传的审题修改，请先统一上传或放弃待上传后再重载。');
   await invoke('cloud_clear_cached_snapshot',{bankIds:[bankId]});
   checkOrigin();
+  if(await hasPendingReview(bankId))throw Error('当前题库有待上传的审题修改，请先统一上传或放弃待上传后再重载。');
   await invoke('cloud_apply',payload);
   if(operations)await cacheOperations(bankId,operations);
   return true;
