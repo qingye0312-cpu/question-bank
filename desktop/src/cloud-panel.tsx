@@ -69,7 +69,7 @@ export function CloudPanel({banks,onChanged,onClose,onBusy,embedded=false}:{bank
   if(!installed.length)setMessage('云端目录已更新；当前没有已下载的云端题库。');
   else setMessage(`检查完成：已检查 ${installed.length} 个云端题库，${updated} 个有更新${failed.length?`；${failed.length} 个失败：${String(failed[0].reason)}`:''}。`);
  }
- useEffect(()=>{if(initialRefresh.current)return;initialRefresh.current=true;void task(checkUpdates)},[]);
+ useEffect(()=>{if(initialRefresh.current)return;initialRefresh.current=true;void task(async()=>{setCatalog(await fetchCatalog())})},[]);
  const refreshHistory=async()=>{setHistory(await loadDisplayHistory(selected,selectedBank));};
  useEffect(()=>{
   let active=true;setHistory(null);setHistoryLoading(false);setDetailsOpen(false);

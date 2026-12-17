@@ -222,3 +222,10 @@ test('desktop key credentials stay in native storage and forgetting them leaves 
  await c.cloudLogout();assert.equal(credential.length,0);assert.equal(native.at(-1).origin,'https://first.example');
  await c.cloudForget();assert.equal(native.some(item=>item.key===null),true);assert.equal((await c.desktopJobs())[0].id,'existing');
 });
+
+test('opening cloud maintenance loads the catalog without syncing installed banks', () => {
+  const source = fs.readFileSync(new URL('../desktop/src/cloud-panel.tsx', import.meta.url), 'utf8');
+  assert.match(source, /initialRefresh\.current=true;void task\(async\(\)=>\{setCatalog\(await fetchCatalog\(\)\)\}\)/);
+  assert.doesNotMatch(source, /initialRefresh\.current=true;void task\(checkUpdates\)/);
+  assert.match(source, /onClick=\{\(\)=>void task\(checkUpdates\)\}/);
+});
