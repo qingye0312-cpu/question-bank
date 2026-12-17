@@ -1212,3 +1212,27 @@ input,select,textarea,fieldset { min-width:0; }
 .appearance-example > span { padding:.6rem; background:var(--correct-bg); color:var(--correct); border:1px solid var(--correct-border); border-radius:.4rem; font-size:.85rem; }
 .appearance-example button { background:var(--selected); color:var(--accent); border-color:var(--accent-border); font-size:.85rem; }
 ::selection { background:var(--highlight); color:var(--highlight-ink); }
+.review-filter {
+  border:0;
+  background:none;
+  border-radius:0.384615rem;
+  padding:0.461538rem 0.923077rem;
+  color:var(--muted);
+  font-size:0.846154rem}
+.review-filter.active { background:var(--selected); color:var(--ink); font-weight:550 }
+.review-panel {
+  margin-top:1.230769rem;
+  padding:1rem 1.153846rem;
+  border:0.076923rem solid var(--accent-border);
+  border-radius:0.615385rem;
+  background:var(--surface-soft);
+  display:grid;
+  gap:0.769231rem}
+.review-panel header { display:flex; align-items:center; justify-content:space-between; gap:0.769231rem }
+.review-panel header span { color:var(--muted); font-size:0.769231rem }
+.review-fields { display:grid; gap:0.615385rem }
+.review-fields label { display:grid; gap:0.230769rem; color:var(--secondary); font-size:0.8rem }
+.review-fields input { width:100% }
+.review-actions { display:flex; flex-wrap:wrap; gap:0.461538rem }
+.review-error { margin:0; color:var(--danger); font-size:0.8rem }
+.review-message { margin:0; color:var(--accent); font-size:0.8rem }

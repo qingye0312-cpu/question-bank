@@ -278,3 +278,31 @@ test('quality status repair creates one reversible version and never changes or 
  const invalid=setup();await invalid.store.createState({...state,formal:[{...base,stem:''}]});
  await assert.rejects(()=>repairBankStatus({store:invalid.store,bankId:id,validateQuestion:validateStandardQuestion,releaseName}));assert.equal((await invalid.store.listStates(id)).length,1);
 });
+
+test('a highest-permission maintainer can add a reference page and approve an unreviewed question',async()=>{
+  const s=setup(),token=await s.login();
+  const base=await seed(s,token,{status:'needs_review',issues:['待人工审验'],explanation:'解析：待审核题目。\n\n复核状态：需人工审验。'});
+  const before=await s.store.readState(id);
+  const changed={question_id:base.question_id,status:'verified',reference_url:'https://example.com/harmony-spec',reference_title:'官方规范'};
+  const bad=await s.call('POST',`/v1/banks/${id}/review`,{base_revision:before.revision,changes:[{...changed,reference_url:'javascript:alert(1)'}]},token);
+  assert.equal(bad.status,422);
+  const response=await s.call('POST',`/v1/banks/${id}/review`,{base_revision:before.revision,changes:[changed],note:'人工审题通过'},token);
+  assert.equal(response.status,200,JSON.stringify(response.data));
+  const state=await s.store.readState(id);
+  assert.equal(state.revision,before.revision+1);
+  assert.equal(state.release_version,before.release_version+1);
+  const question=state.formal.find(item=>item.question_id===base.question_id);
+  assert.equal(question.status,'verified');
+  assert.equal(question.issues.length,0);
+  assert.match(question.explanation,/官方核对依据：/);
+  assert.match(question.explanation,/https:\/\/example\.com\/harmony-spec/);
+  assert.match(question.explanation,/复核状态：已核对。/);
+  assert.equal(question.base_revision,(base.base_revision||1)+1);
+  assert.equal(state.operation_event.kind,'state');
+  assert.equal(state.operation_event.note,'人工审题通过');
+  assert.deepEqual(state.operation_event.revised,[base.question_id]);
+  const operations=await s.store.readOperations(id);
+  assert.equal(operations.current_revision,state.revision);
+  assert.equal(operations.revisions.at(-1).kind,'state');
+  assert.equal(operations.revisions.at(-1).changed_count,1);
+});

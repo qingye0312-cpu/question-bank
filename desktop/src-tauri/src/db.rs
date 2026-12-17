@@ -27,6 +27,8 @@ pub struct Query {
     #[serde(default)]
     pub kind: String,
     #[serde(default)]
+    pub status: String,
+    #[serde(default)]
     pub after_rowid: i64,
 }
 #[derive(Serialize)]
@@ -259,6 +261,14 @@ impl Store {
             if !val.is_empty() {
                 sql.push_str(&format!(" AND {col}=?"));
                 values.push(val.clone().into());
+            }
+        }
+        if !q.status.is_empty() {
+            if q.status == "unverified" {
+                sql.push_str(" AND q.status<>'verified'");
+            } else {
+                sql.push_str(" AND q.status=?");
+                values.push(q.status.clone().into());
             }
         }
         for (table, expr) in groups.iter().skip(1) {

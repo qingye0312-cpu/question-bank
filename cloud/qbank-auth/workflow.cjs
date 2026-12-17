@@ -141,10 +141,11 @@ function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission})
   },
   async write(method,path,body,config,auth){
    enabled(config);
-   const match=new RegExp('^/v1/banks/([0-9a-f-]{36})/(seed|rollback)$').exec(path);
+   const match=new RegExp('^/v1/banks/([0-9a-f-]{36})/(seed|rollback|review)$').exec(path);
    const id=match[1],action=match[2];
    const b=bank(config,id),roles=auth.grants[id]||[],globalAdmin=auth.capabilities?.includes('maintainer:manage');
    if(!globalAdmin&&!roles.includes('merge'))deny(403,'ROLE_FORBIDDEN','没有此题库的合并发布权限');
+   if(action==='review'&&!globalAdmin)deny(403,'ROLE_FORBIDDEN','审题需要最高权限');
    const s=await latest(b);
    if(method!=='POST')deny(405,'METHOD_NOT_ALLOWED','不支持此请求方法');
    const operation=body?.operation_id,operationHash=sha256(JSON.stringify({actor:auth.openid,action,body}));
@@ -159,6 +160,47 @@ function createWorkflow({store,validateStandardQuestion,clock,decodeSubmission})
     }
    }
    if(!body||body.base_revision!==s.revision)deny(409,'REVISION_CONFLICT','云端题库已更新，请刷新后重试');
+   if(action==='review'){
+    if(!Array.isArray(s.formal))deny(409,'SEED_REQUIRED','请先从桌面初始化云端正式首版');
+    if(!Array.isArray(body.changes)||!body.changes.length||body.changes.length>200)deny(422,'REVIEW_INVALID','请选择需要审核的题目');
+    const noteText=typeof body.note==='string'?body.note.trim():'';
+    if(noteText.length>500)deny(422,'REVIEW_INVALID','审核备注不能超过 500 字');
+    const at=new Date(clock()).toISOString(),next=structuredClone(s),revised=[];
+    for(const change of body.changes){
+     if(!change||typeof change.question_id!=='string'||!UUID.test(change.question_id))deny(422,'REVIEW_INVALID','题目 ID 无效');
+     if(!['verified','needs_review','unreviewed'].includes(change.status))deny(422,'REVIEW_INVALID','审核状态无效');
+     const q=next.formal.find(item=>item.question_id===change.question_id);
+     if(!q)deny(404,'QUESTION_NOT_FOUND','题目不存在或已删除');
+     const referenceUrl=typeof change.reference_url==='string'?change.reference_url.trim():'';
+     if(referenceUrl&&(referenceUrl.length>2000||!/^https?:\/\/\S+$/i.test(referenceUrl)))deny(422,'REVIEW_INVALID','引用网页必须是 http/https 链接');
+     const referenceTitle=typeof change.reference_title==='string'?change.reference_title.trim().replace(/\s+/g,' ').slice(0,120):'';
+     let explanation=typeof q.explanation==='string'?q.explanation:'';
+     const statusLine={verified:'复核状态：已核对。',needs_review:'复核状态：需人工审验。',unreviewed:'复核状态：未核对。'}[change.status];
+     if(/^\s*复核状态\s*[：:]/m.test(explanation))explanation=explanation.replace(/^\s*复核状态\s*[：:][^\n]*/gm,statusLine);
+     if(referenceUrl&&!explanation.includes(referenceUrl)){
+      const line=(referenceTitle?`${referenceTitle}：`:'')+referenceUrl;
+      const prefix=explanation.trimEnd();
+      explanation=(prefix?`${prefix}\n\n`:'')+`官方核对依据：\n${line}`;
+     }
+     const issues=change.status==='verified'?[]:q.issues;
+     if(q.status===change.status&&q.explanation===explanation&&JSON.stringify(q.issues)===JSON.stringify(issues))continue;
+     q.status=change.status;q.explanation=explanation;q.issues=issues;
+     q.base_revision=Number(q.base_revision||1)+1;q.updated_at=at;
+     validateQuestion(q,next.name);
+     if(!revised.includes(q.question_id))revised.push(q.question_id);
+    }
+    if(!revised.length)return manifestFor(b,s);
+    const ids=diffQuestionIds(s.formal,next.formal);
+    next.release_version=s.release_version+1;next.release_version_label=`v${next.release_version}`;
+    next.merged_at=at;
+    next.release_id=sha256(JSON.stringify(next.formal));
+    next.release_name=releaseName(at,next.name,'人工审题',next.release_version,next.bank_id,next.release_id);
+    next.rollback=null;next.rollback_at=null;
+    const operationEvent={kind:'state',operator:{account_id:auth.account_id||auth.maintainer_id||auth.openid,
+      real_name:uploaderName(auth.real_name),nickname:uploaderName(auth.nickname),auth_type:auth.password_account?'password':'key'},
+      note:noteText||'人工审题',question_count:next.formal.length,duplicate_count:0,added:ids.added,revised:ids.revised,removed:ids.removed};
+    return await commit(next,b,at,operationEvent);
+   }
    if(action==='rollback'){
     if(!operation)deny(422,'OPERATION_REQUIRED','回退任务必须提供操作 ID');
     if(!Number.isSafeInteger(body.target_revision)||body.target_revision<1||body.target_revision>=s.revision)

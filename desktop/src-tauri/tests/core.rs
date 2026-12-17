@@ -501,3 +501,24 @@ fn review_export_keeps_only_unverified_questions() {
     assert_eq!(rows[0]["status"], "needs_review");
     assert_eq!(rows[0]["stem"], "待审核题目");
 }
+
+#[test]
+fn unverified_search_filter_keeps_unreviewed_and_needs_review() {
+    let (_dir, store) = setup();
+    let bank = store.create("状态过滤").unwrap();
+    for (stem, status) in [
+        ("未核对题", "unreviewed"),
+        ("此答案仅供参考题", "needs_review"),
+        ("已核对题", "verified"),
+    ] {
+        let mut q = sample();
+        q.question_id = uid();
+        q.stem = stem.into();
+        q.status = status.into();
+        if status == "needs_review" { q.issues = vec!["待人工审验".into()]; }
+        store.save(&bank, q).unwrap();
+    }
+    let hits = store.search(&db::Query { bank_id: bank, status: "unverified".into(), ..Default::default() }).unwrap();
+    assert_eq!(hits.items.len(), 2);
+    assert!(hits.items.iter().all(|hit| hit.question.status != "verified"));
+}
