@@ -279,7 +279,7 @@ export function findSimilarQuestion<T extends SimilarQuestion>(candidate: Simila
   return best;
 }
 export function toQuestion(reply: ModelReply, bank: string, id: () => string, at: string): IntakeQuestion {
-  const sourceUrl = reply.source_url.trim();
+  const sourceUrl = (reply.source_url || '').trim();
   const baseExplanation = reply.explanation.trim();
   const explanation = sourceUrl && !baseExplanation.includes(sourceUrl)
     ? (baseExplanation ? `${baseExplanation}\n\n审核依据：${sourceUrl}` : `审核依据：${sourceUrl}`) : baseExplanation;
