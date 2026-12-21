@@ -30,6 +30,15 @@ OrangePi 还直接监听了局域网/Tailscale 地址（不经过公网 frpc）�
 
 8014 只暴露下载页和 `/v1/desktop/*` 文件，不代理 `/v1/*` API；API 走 8013 的 HTTPS 入口。LAN/Tailscale 的 8013 监听使用 `qbank.acharrystar.top` 的证书，因此客户端无需改动地址或信任设置。
 
+### 保留原网址的 Tailscale 自动 P2P
+
+设备已经在同一个 Tailscale 网络时，可以不改 hosts、不改网址：
+
+1. OrangePi 的 `qbank-lan-dns.service`（配置文件 `qbank-lan-dnsmasq.conf`）在 Tailscale 地址 `100.77.5.123:5353` 上把 `qbank.acharrystar.top` 解析回 `100.77.5.123`。它只监听 Tailscale 接口。
+2. 在 Tailscale 管理后台的 **DNS → Nameservers → Add nameserver → Custom** 添加 `100.77.5.123:5353`，勾选 **Restrict to domain** 并填写 `qbank.acharrystar.top`，保存。
+
+之后所有 tailnet 设备继续访问原来的 <https://qbank.acharrystar.top:8013/>，流量会走 Tailscale 自动选择的直连/P2P 路径（打洞失败才使用中继），不需要设备处于同一个局域网。若管理后台不接受带端口的名字服务器，可退回到把 hosts 里的地址改为 `100.77.5.123`。
+
 网页端静态文件放在 `~/qbank/web`，由 Caddy 根路径直接提供；`/v1/*`、`/health` 仍反向代理到 qbank-auth。网页端源码在仓库 `web/`，发布命令为 `pnpm deploy:web`（使用已配置的 `orangepi` SSH 别名）。
 
 ## systemd 用户单元
