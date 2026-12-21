@@ -15,7 +15,20 @@
 
 `qbank-auth.env` 需要设置 `QBANK_DESKTOP_LATEST_PATH=/home/orangepi/qbank/desktop-updates/latest.json`。上传接口会读取其中的 `version`：客户端版本号不是最新版时拒绝接收题目。
 
-Caddy 只监听 `127.0.0.1:8443`，sslh 监听 `127.0.0.1:8444`，frpc 把公网 `8013` 转到 sslh。不要把 `8443/8444` 暴露到公网。
+公网入口的 Caddy 仍只监听 `127.0.0.1:8443`，sslh 监听 `127.0.0.1:8444`，frpc 把公网 `8013` 转到 sslh。不要把 `8443/8444` 暴露到公网。
+
+## 局域网高速访问
+
+OrangePi 还直接监听了局域网/Tailscale 地址（不经过公网 frpc）：
+
+- **免配置下载**（HTTP，仅下载页和安装包）：<http://192.168.0.160:8014/download>，同一局域网内也可把 IP 换成 `192.168.0.220`。
+- **网页、自动更新和题库同步**：在局域网设备的 hosts/DNS 里把 `qbank.acharrystar.top` 解析到 `192.168.0.160`（或 `192.168.0.220`），然后继续使用原来的 <https://qbank.acharrystar.top:8013/>。证书仍是同一个域名证书，网页、安装包下载、自动更新和题库同步都会走 8013 的局域网 TLS 直连。
+  - 能改路由器 DNS 时优先在路由器里做域名重写，局域网设备不用逐台改 hosts。
+  - macOS：向 `/etc/hosts` 加 `192.168.0.160 qbank.acharrystar.top` 后执行 `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`。
+  - Windows（管理员 PowerShell）：向 `C:\Windows\System32\drivers\etc\hosts` 加 `192.168.0.160 qbank.acharrystar.top` 后执行 `ipconfig /flushdns`。
+  - 离开该局域网后要删除这行 hosts，否则客户端仍会尝试连接这个内网地址。
+
+8014 只暴露下载页和 `/v1/desktop/*` 文件，不代理 `/v1/*` API；API 走 8013 的 HTTPS 入口。LAN/Tailscale 的 8013 监听使用 `qbank.acharrystar.top` 的证书，因此客户端无需改动地址或信任设置。
 
 网页端静态文件放在 `~/qbank/web`，由 Caddy 根路径直接提供；`/v1/*`、`/health` 仍反向代理到 qbank-auth。网页端源码在仓库 `web/`，发布命令为 `pnpm deploy:web`（使用已配置的 `orangepi` SSH 别名）。
 
