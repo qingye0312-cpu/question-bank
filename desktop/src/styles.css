@@ -1220,6 +1220,11 @@ input,select,textarea,fieldset { min-width:0; }
   color:var(--muted);
   font-size:0.846154rem}
 .review-filter.active { background:var(--selected); color:var(--ink); font-weight:550 }
+.review-filter { user-select:none; -webkit-user-select:none; touch-action:manipulation }
+.review-all-confirm { width:min(34rem,calc(100vw - 2rem)) }
+.review-all-confirm > p { margin:.35rem 0 1rem; color:var(--muted); line-height:1.65 }
+.review-all-confirm .callout { margin:0 0 1rem; color:var(--danger) }
+.review-all-actions { display:flex; justify-content:flex-end; gap:.6rem; margin-top:1rem }
 .review-panel {
   margin-top:1.230769rem;
   padding:1rem 1.153846rem;
