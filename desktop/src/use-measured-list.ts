@@ -1,7 +1,8 @@
 import {useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {revealRow, rowAtOffset, rowOffsets} from './variable-rows';
 
-type Row = {rowid: number};
+type Row = {rowid: number; question?: {question_id?: string}};
+const rowIdentity = (row: Row) => row.question?.question_id || `rowid:${row.rowid}`;
 
 export function useMeasuredList(items: readonly Row[], fontScale: number, resetKey: string) {
   const viewport = useRef<HTMLDivElement>(null);
@@ -38,7 +39,10 @@ export function useMeasuredList(items: readonly Row[], fontScale: number, resetK
     } else if (old.offsets !== offsets && old.items.length && items.length) {
       // Keep the same question and offset in view when rows above it resize.
       const anchor = rowAtOffset(old.offsets, old.scrollTop);
-      const index = items.findIndex(row => row.rowid === old.items[anchor].rowid);
+      const anchorRow = old.items[anchor];
+      // A cloud re-import can assign new rowids. Anchor by the stable question
+      // identity so a silent revision refresh does not jump back to the top.
+      const index = anchorRow ? items.findIndex(row => rowIdentity(row) === rowIdentity(anchorRow)) : -1;
       if (index >= 0) nextScroll = offsets[index] + Math.min(old.scrollTop - old.offsets[anchor], offsets[index + 1] - offsets[index] - 1);
     }
     if (pendingTarget.current !== null) {

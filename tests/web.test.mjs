@@ -247,3 +247,13 @@ test('answer conflicts are queued for review instead of blocking the upload', ()
   assert.match(pending, /保留正式答案/);
   assert.match(app, /topbar-pending/);
 });
+
+test('OrangePi also exposes a direct LAN/Tailscale download portal and same-origin HTTPS entry', () => {
+  const caddy = read('tools/self-host/orangepi/Caddyfile');
+  assert.match(caddy, /\(qbank-desktop-downloads\)\s*\{/);
+  assert.equal((caddy.match(/handle \/download\*/g) || []).length, 1);
+  assert.match(caddy, /import qbank-desktop-downloads/);
+  assert.equal((caddy.match(/import qbank-routes/g) || []).length, 2);
+  assert.match(caddy, /https:\/\/qbank\.acharrystar\.top:8013 \{\s*bind 192\.168\.0\.160 192\.168\.0\.220 100\.77\.5\.123/);
+  assert.match(caddy, /http:\/\/192\.168\.0\.160:8014, http:\/\/192\.168\.0\.220:8014, http:\/\/100\.77\.5\.123:8014 \{\s*bind 192\.168\.0\.160 192\.168\.0\.220 100\.77\.5\.123\s*import qbank-desktop-downloads[\s\S]*?redir \* \/download 302/);
+});

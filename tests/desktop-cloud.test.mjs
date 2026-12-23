@@ -77,6 +77,9 @@ test('desktop protocol 3 downloads the pure bank and operation files together an
  assert.deepEqual(calls,[`/v1/banks/${bank}/question-file`,`/v1/banks/${bank}/operations-file`]);
  assert.equal(JSON.parse(saved[0].payload).format,'qbank-question-bank-1');
  assert.equal((await c.loadCloudOperations(bank,next)).current_revision,1);
+ assert.equal(state.get(`cloud-operations:${bank}`).operations_file_sha256,next.operations_file_sha256);
+ const reorder=value=>Array.isArray(value)?value.map(reorder):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,reorder(value[key])])):value;
+ state.set(`cloud-operations:${bank}`,reorder(state.get(`cloud-operations:${bank}`)));
  assert.equal(await c.syncDesktop(bank,next),false);
  assert.equal(calls.length,2);
  assert.deepEqual(state.get('cloud-cache-clears'),[[bank]]);

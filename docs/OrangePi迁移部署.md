@@ -70,7 +70,8 @@
 | `qbank-auth.service` | `8080` | Node 22，`Restart=always` |
 | `qbank-homework-timer.service` | `8093` | 8091 在 OrangePi 被其他服务占用，故改为 8093，Caddy 已同步 |
 | `qbank-dormitory.service` | `8081` | 宿舍轮班 |
-| `qbank-caddy.service` | `8443` | 仅监听 `127.0.0.1`，admin `127.0.0.1:2020` |
+| `qbank-caddy.service` | `8443`、LAN `8013/8014` | 公网入口仅监听 `127.0.0.1:8443`，admin `127.0.0.1:2020`；另提供局域网/Tailscale 高速入口，见 `tools/self-host/orangepi/README.md` |
+| `qbank-lan-dns.service` | Tailscale `5353` | 仅 Tailscale 接口；供 tailnet 分流域名解析原网址到 `100.77.5.123` |
 | `qbank-sslh.service` | `8444` | TLS/SSH 协议分流 |
 | `qbank-frpc.service` | 出站 | 连接阿里云 frps，申请远端 `8013` |
 

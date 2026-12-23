@@ -37,7 +37,7 @@ export function syncDesktop(bankId:string,advertised?:CloudManifest):Promise<boo
    checkOrigin();
    if(await hasPendingReview(bankId))return false;
    await invoke('cloud_apply',questionFileApplyPayload(questionWrapper,m));
-   if(operations)await cacheOperations(bankId,operations);return true;
+   if(operations)await cacheOperations(bankId,operations,m.operations_file_sha256);return true;
   }
  })();syncing.set(key,task);void task.finally(()=>{if(syncing.get(key)===task)syncing.delete(key)}).catch(()=>{});return task;
 }
@@ -58,7 +58,7 @@ export function reloadDesktopCache(bankId:string,advertised:CloudManifest):Promi
   checkOrigin();
   if(await hasPendingReview(bankId))throw Error('当前题库有待上传的审题修改，请先统一上传或放弃待上传后再重载。');
   await invoke('cloud_apply',payload);
-  if(operations)await cacheOperations(bankId,operations);
+  if(operations)await cacheOperations(bankId,operations,m.operations_file_sha256);
   return true;
  })();
  syncing.set(key,task);void task.finally(()=>{if(syncing.get(key)===task)syncing.delete(key)}).catch(()=>{});return task;
@@ -77,14 +77,20 @@ function questionFileApplyPayload(value:unknown,m:CloudManifest){
 }
 
 const operationKey=(bankId:string)=>`cloud-operations:${bankId}`;
-type CachedOperations=CloudOperationsFile&{origin:string};
+type CachedOperations=CloudOperationsFile&{origin:string;operations_file_sha256?:string};
 function cachedOperationsMatches(value:CloudOperationsFile|null,m:CloudManifest){
  if(!m.operations_file_sha256)return true;
  if(!value||value.format!=='qbank-operations-2')return false;
- const {origin,...file}=value as CachedOperations;
+ const cached=value as CachedOperations;
+ // The native client_state transport re-orders JSON object keys. The hash of
+ // JSON.stringify(cached) therefore no longer equals the server file digest,
+ // which used to force a full re-download (and a list reset) every 30 seconds.
+ // Keep the manifest digest next to the cache and compare it directly.
+ if(cached.operations_file_sha256===m.operations_file_sha256)return true;
+ const {origin,...file}=cached;delete file.operations_file_sha256;
  return sha256(JSON.stringify(file))===m.operations_file_sha256;
 }
-export async function cacheOperations(bankId:string,operations:CloudOperationsFile){await invoke('client_state',{key:operationKey(bankId),value:{...operations,origin:cloudOrigin()}});}
+export async function cacheOperations(bankId:string,operations:CloudOperationsFile,digest?:string){await invoke('client_state',{key:operationKey(bankId),value:{...operations,origin:cloudOrigin(),...(digest?{operations_file_sha256:digest}:{})}});}
 export async function cachedOperations(bankId:string):Promise<CloudOperationsFile|null>{
  const value=await invoke<CloudOperationsFile|null>('client_state',{key:operationKey(bankId),value:null});
  return value&&value.format==='qbank-operations-2'&&(value as CachedOperations).origin===cloudOrigin()?value:null;
@@ -92,7 +98,7 @@ export async function cachedOperations(bankId:string):Promise<CloudOperationsFil
 export async function loadCloudOperations(bankId:string,advertised?:CloudManifest):Promise<CloudOperationsFile>{
  const cached=await cachedOperations(bankId);if(cached&&(!advertised||cached.current_revision===advertised.revision))return cached;
  const manifest=readManifest(advertised||await cloudCall(`/v1/banks/${bankId}/manifest`));
- const wrapper=await cloudCall<unknown>(operationsFilePath(manifest),undefined,true),operations=readOperationsFile(wrapper,manifest);await cacheOperations(bankId,operations);return operations;
+ const wrapper=await cloudCall<unknown>(operationsFilePath(manifest),undefined,true),operations=readOperationsFile(wrapper,manifest);await cacheOperations(bankId,operations,manifest.operations_file_sha256);return operations;
 }
 
 const catalogSyncs=new Map<string,Promise<{changed:boolean;failed:string[]}>>();
