@@ -15,7 +15,7 @@ type Props = {
 
 export function DetailResults({bankId, query, kind, status, revision, fontScale, active, keyboardEnabled, onSelect, onResults}: Props) {
   const {items, more, loading, error, loadMore} = useQuestionResults({text: query, bank_id: bankId, kind, status}, revision, onResults);
-  const {viewport, start, end, offsets, totalHeight, scrollTop, height, onScroll, scrollToIndex, cancelTarget} = useMeasuredList(items, fontScale, JSON.stringify([bankId, query, kind, status, revision]));
+  const {viewport, start, end, offsets, totalHeight, scrollTop, height, onScroll, scrollToIndex, cancelTarget} = useMeasuredList(items, fontScale, JSON.stringify([bankId, query, kind, status]));
   useEffect(() => {
     if (more && !loading && !error && scrollTop + height >= offsets[Math.max(0, items.length - 5)]) void loadMore();
   }, [more, loading, error, scrollTop, height, items.length, offsets, loadMore]);

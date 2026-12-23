@@ -125,7 +125,7 @@ export function SpeedResults({bankId, query, revision, fontScale, previewEnabled
   useLayoutEffect(() => {
     setScrollTop(0);
     viewport.current?.scrollTo(0, 0);
-  }, [bankId, query, revision]);
+  }, [bankId, query]);
 
   useEffect(() => {
     if (more && !loading && !error && scrollTop + viewportHeight >= (items.length - 10) * rowHeight) void loadMore();
