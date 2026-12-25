@@ -6,10 +6,21 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+pub const BACKGROUND_RESTART_FLAG: &str = "background-update-restart.flag";
+
+struct UpdateGuard {
+    app: AppHandle,
+}
+impl Drop for UpdateGuard {
+    fn drop(&mut self) {
+        INSTALLING.store(false, Ordering::SeqCst);
+        let _ = self.app.emit("software-update-unblocked", ());
+    }
+}
 pub fn settings(endpoint: &str, key: &str) -> Result<Option<(reqwest::Url, String)>> {
     if endpoint.is_empty() && key.is_empty() {
         return Ok(None);
@@ -57,6 +68,78 @@ async fn latest(app: &AppHandle, download: bool) -> Result<Option<tauri_plugin_u
         .await
         .map_err(err)
 }
+
+pub fn background_update_active() -> bool {
+    INSTALLING.load(Ordering::SeqCst)
+}
+
+pub fn show_update_blocked(app: &AppHandle) {
+    crate::desktop::focus(app);
+    let _ = app.emit("software-update-blocked", ());
+}
+
+/// Called when the main window is closed into the macOS background / Windows
+/// tray. The update is checked, downloaded and installed without asking the
+/// user. A marker file makes the relaunched app start hidden again.
+pub fn start_background_update(app: AppHandle) {
+    match configured() {
+        Ok(Some(_)) => {}
+        Ok(None) => return,
+        Err(error) => {
+            eprintln!("Could not configure background update: {error}");
+            return;
+        }
+    }
+    if INSTALLING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let guard_app = app.clone();
+    let marker = app
+        .path()
+        .app_data_dir()
+        .map(|dir| dir.join(BACKGROUND_RESTART_FLAG))
+        .ok();
+    tauri::async_runtime::spawn(async move {
+        let _reset = UpdateGuard { app: guard_app };
+        let result: Result<bool> = async {
+            let Some(update) = latest(&app, true).await.map_err(err)? else {
+                return Ok(false);
+            };
+            eprintln!(
+                "Background update {} found; downloading",
+                update.version
+            );
+            let marker = marker
+                .as_ref()
+                .ok_or_else(|| "无法保存后台升级重启状态".to_string())?;
+            std::fs::write(marker, update.version.as_bytes()).map_err(err)?;
+            // The updater verifies the artifact signature before installing.
+            // On Windows this exits after launching the silent installer; the
+            // installer starts the updated app, which reads the marker below.
+            update
+                .download_and_install(|_, _| {}, || {})
+                .await
+                .map_err(err)?;
+            Ok(true)
+        }
+        .await;
+        match result {
+            Ok(true) => {
+                eprintln!("Background update ready; restarting");
+                app.restart();
+            }
+            Ok(false) => {
+                eprintln!("No background update available");
+            }
+            Err(error) => {
+                eprintln!("Background update failed: {error}");
+                if let Some(marker) = marker.as_ref() {
+                    let _ = std::fs::remove_file(marker);
+                }
+            }
+        }
+    });
+}
 #[tauri::command]
 pub async fn software_update_check(app: AppHandle) -> Result<Value> {
     if configured()?.is_none() {
@@ -72,13 +155,7 @@ pub async fn software_update_install(app: AppHandle, version: String) -> Result<
     if INSTALLING.swap(true, Ordering::SeqCst) {
         return Err("更新正在进行".into());
     }
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            INSTALLING.store(false, Ordering::SeqCst);
-        }
-    }
-    let _reset = Reset;
+    let _reset = UpdateGuard { app: app.clone() };
     let update = latest(&app, true)
         .await?
         .ok_or("已没有可安装的更新，请重新检查")?;

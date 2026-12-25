@@ -82,8 +82,12 @@ pub fn run() {
                         .is_some_and(|f| f.tray)
                     {
                         api.prevent_close();
-                        if let Err(error) = desktop::hide_after_close(w.app_handle(), w) {
+                        if updater::background_update_active() {
+                            updater::show_update_blocked(w.app_handle());
+                        } else if let Err(error) = desktop::hide_after_close(w.app_handle(), w) {
                             eprintln!("Could not hide main window: {error}");
+                        } else {
+                            updater::start_background_update(w.app_handle().clone());
                         }
                     }
                 }
@@ -101,6 +105,7 @@ pub fn run() {
             let store =
                 Store::open(dir.join("question-bank.sqlite")).map_err(std::io::Error::other)?;
             store.seed().map_err(std::io::Error::other)?;
+            let restart_hidden = std::fs::remove_file(dir.join(updater::BACKGROUND_RESTART_FLAG)).is_ok();
             tray_style::init(app.handle(), &dir);
             let features = desktop::install(app);
             if features.tray {
@@ -111,6 +116,16 @@ pub fn run() {
                 store,
                 writes: Arc::new(Mutex::new(())),
             });
+            if restart_hidden {
+                if let Err(error) = desktop::hide(app.handle()) {
+                    eprintln!("Could not hide background-restarted window: {error}");
+                }
+            } else if let Some(window) = app.get_webview_window("main") {
+                if let Err(error) = window.show() {
+                    eprintln!("Could not show main window: {error}");
+                }
+                let _ = window.set_focus();
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -184,6 +199,12 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("题库启动失败")
         .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested { code, api, .. } = &event {
+                if *code != Some(tauri::RESTART_EXIT_CODE) && updater::background_update_active() {
+                    api.prevent_exit();
+                    updater::show_update_blocked(app);
+                }
+            }
             // Finder and Dock reuse the running process on macOS, so they do
             // not trigger the single-instance plugin's new-process callback.
             #[cfg(target_os = "macos")]

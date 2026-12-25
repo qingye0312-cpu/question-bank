@@ -810,6 +810,10 @@ mark[data-term="11"] { background:var(--highlight-11); }
   align-items:center;
   justify-content:center;
   padding:2.461538rem}
+.update-blocked-backdrop { z-index:60 }
+.update-blocked { width:min(27rem,calc(100vw - 2rem)); text-align:center }
+.update-blocked .modal-icon { margin:0 auto 1rem }
+.update-blocked > p { margin-bottom:0 }
 .modal {
   --modal-padding:2.461538rem;
   --modal-inset-block:0.769231rem;
