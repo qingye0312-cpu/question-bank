@@ -1,28 +1,8 @@
-# Install only after the public domain certificate and key are in place.
-# Import this file from /etc/caddy/Caddyfile alongside the existing IP site.
 # Public :8013 -> FRP -> sslh :8444 -> this Caddy listener :8443.
-https://qbank.creart.top:8443 {
-	bind 127.0.0.1
-	tls /etc/caddy/certs/qbank.creart.top/current/fullchain.pem /etc/caddy/certs/qbank.creart.top/current/key.pem
+(qbank-routes) {
 	handle /download* {
 		root * /var/lib/qbank-desktop-updates/site
 		rewrite * /index.html
-		header Cache-Control "no-cache"
-		file_server
-	}
-	handle /fishdownload* {
-		root * /var/lib/qbank-desktop-updates/site
-		rewrite * /index.html
-		header Cache-Control "no-cache"
-		file_server
-	}
-	handle /fastdowmload/api* {
-		reverse_proxy 127.0.0.1:8090
-	}
-	handle /fastdowmload* {
-		root * /var/lib/qbank-fastdownload/site
-		@fastdownloadIndex path /fastdowmload /fastdowmload/
-		rewrite @fastdownloadIndex /fastdowmload/index.html
 		header Cache-Control "no-cache"
 		file_server
 	}
@@ -37,4 +17,19 @@ https://qbank.creart.top:8443 {
 		file_server
 	}
 	reverse_proxy 127.0.0.1:8080
+}
+
+https://qbank.acharrystar.top:8443 {
+	bind 127.0.0.1
+	tls /etc/caddy/certs/qbank.acharrystar.top/current/fullchain.pem /etc/caddy/certs/qbank.acharrystar.top/current/key.pem
+	import qbank-routes
+	# 反向代理上游失联时保持 JSON 响应，避免客户端报“云端响应不是有效 JSON”。
+	handle_errors {
+		@qbankApi path /v1/* /health /dormitory*
+		handle @qbankApi {
+			header Content-Type "application/json; charset=utf-8"
+			header Cache-Control "no-store"
+			respond `{"error":{"code":"SERVICE_UNAVAILABLE","message":"题库云端服务暂时不可用，请稍后重试"}}` {http.error.status_code}
+		}
+	}
 }

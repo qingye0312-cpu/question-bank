@@ -4,6 +4,7 @@
 // It deliberately has no framework or third-party runtime dependency.
 const http = require('node:http');
 const fs = require('node:fs');
+const path = require('node:path');
 const { createHandler } = require('./service.cjs');
 const { createFileStore } = require('./fs-store.cjs');
 const { LIMITS } = require('./common.cjs');

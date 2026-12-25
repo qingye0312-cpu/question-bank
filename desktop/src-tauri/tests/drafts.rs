@@ -7,7 +7,7 @@ fn setup() -> (tempfile::TempDir, Store, String) {
     (d, s, b)
 }
 fn draft(bank: &str, stem: &str) -> Value {
-    let reply = json!({"format":"qbank-photo-question-1","type":"single","stem":stem,"options":[{"key":"A","content":"一"},{"key":"B","content":"二"}],"answer":["A"],"answer_origin":"inferred","explanation":"解析","model":{"name":"test","version":"1","version_source":"user"},"warnings":[]});
+    let reply = json!({"format":"qbank-photo-question-1","type":"single","stem":stem,"options":[{"key":"A","content":"一"},{"key":"B","content":"二"}],"answer":["A"],"answer_origin":"inferred","explanation":"解析","source_url":"https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state","model":{"name":"test","version":"1","version_source":"user"},"warnings":[]});
     json!({"id":uid(),"bankId":bank,"revision":1,"recordedAt":"2020-01-01T00:00:00Z","updatedAt":"2020-01-01T00:00:00Z","raw":reply.to_string(),"original":reply.to_string(),"reply":reply,"metadata":{"chapter":"","tags":[],"difficulty":"","external_id":"","applicable_version":""},"sourceIssues":[],"issues":[],"removed":false,"submissionId":""})
 }
 fn expected(rows: &[Value]) -> Value {
@@ -35,7 +35,7 @@ fn autosave_preserves_invalid_input_cas_identity_time_and_remove_undo() {
     let reopened = Store::open(&s.path).unwrap();
     let rows = drafts::list(&reopened, &b).unwrap();
     assert_eq!(rows[0]["raw"], "完整未完成原文");
-    assert!(drafts::enqueue(&s, &b, expected(&rows), "https://example.test", "d_admin").is_err());
+    assert!(drafts::enqueue(&s, &b, expected(&rows), "https://example.test", "d_admin", "").is_err());
     assert!(cloud::client_state(&s, "upload-queue", None)
         .unwrap()
         .is_null());
@@ -79,9 +79,10 @@ fn final_submit_is_one_immutable_package_and_export_does_not_freeze() {
     rows[0]["revision"] = json!(2);
     rows[0]["reply"]["explanation"] = json!("导出后继续改");
     drafts::save(&s, rows[0].clone(), 1).unwrap();
-    assert!(drafts::enqueue(&s, &b, json!([]), "https://example.test", "d_admin").is_err());
+    assert!(drafts::enqueue(&s, &b, json!([]), "https://example.test", "d_admin", "").is_err());
     let rows = drafts::list(&s, &b).unwrap();
-    let job = drafts::enqueue(&s, &b, expected(&rows), "https://example.test", "d_admin").unwrap();
+    let job = drafts::enqueue(&s, &b, expected(&rows), "https://example.test", "d_admin", "测试备注").unwrap();
+    assert_eq!(job["note"], "测试备注");
     let id = job["id"].as_str().unwrap();
     let transfer = cloud::transfer(&s, id, "https://example.test").unwrap();
     let decoded = cloud::decode(&serde_json::to_vec(&transfer["envelope"]).unwrap()).unwrap();
@@ -145,7 +146,7 @@ fn oversize_session_never_splits_or_freezes_any_record() {
     tx.commit().unwrap();
     let rows = drafts::list(&s, &b).unwrap();
     assert!(
-        drafts::enqueue(&s, &b, expected(&rows), "https://example.test", "d_admin")
+        drafts::enqueue(&s, &b, expected(&rows), "https://example.test", "d_admin", "")
             .unwrap_err()
             .contains("1000")
     );
@@ -178,13 +179,13 @@ fn promotion_guards_one_bank_backups_and_verifies_exact_first_release() {
         promotion::prepare(&reopened, &b, "https://example.test", "d_admin", 0).unwrap(),
         task
     );
-    let mut snapshot = json!({"format":"qbank-snapshot-2","bank_id":b,"name":"录题测试","revision":1,"release_version":1,"updated_at":now(),"formal":task["snapshot"]["questions"],"pending":[],"removed":[]});
-    snapshot["formal"][0]["chapter"] = json!("不一致");
+    let mut snapshot = json!({"format":"qbank-question-bank-1","bank_id":b,"name":"录题测试","revision":1,"release_version":1,"updated_at":now(),"questions":task["snapshot"]["questions"],"pending":[],"removed":[]});
+    snapshot["questions"][0]["chapter"] = json!("不一致");
     let raw = snapshot.to_string();
     assert!(cloud::apply(&s, &raw, &hash(raw.as_bytes())).is_err());
     assert!(!s.bank(&b).unwrap().read_only);
     assert_eq!(promotion::list(&s).unwrap()[0]["status"], "pending");
-    snapshot["formal"][0]["chapter"] = json!("");
+    snapshot["questions"][0]["chapter"] = json!("");
     let raw = snapshot.to_string();
     cloud::apply(&s, &raw, &hash(raw.as_bytes())).unwrap();
     assert!(s.bank(&b).unwrap().read_only);

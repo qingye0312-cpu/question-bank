@@ -6,12 +6,28 @@ const {sign,verify}=require('./auth.cjs');
 const {decodeUpload,jsonBody,receipt}=require('./submission.cjs');
 const {createAccessRegistry}=require('./access.cjs');
 const {DUMMY_HASH,hashPassword,validatePassword,verifyPassword}=require('./password.cjs');
+const webGate=require('./web-gate.cjs');
+const CLIENT_VERSION=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 function createHandler({ env = () => process.env, store, parseDelta, parseModelReply, validateStandardQuestion, clock = Date.now }) {
   const workflow = require('./workflow.cjs').createWorkflow({store,validateStandardQuestion,clock,
     decodeSubmission: envelope => decodeUpload(envelope, parseDelta, parseModelReply)});
   const access = createAccessRegistry({store,clock});
   const rate = new Map();
+  // qbank-auth runs as one process on the OrangePi host. Serialize merges per
+  // bank so two maintainers uploading at the same instant both merge against
+  // the latest revision instead of competing for the same optimistic commit.
+  // The workflow still retries revision conflicts for multi-process deploys.
+  const uploadQueues = new Map();
+  function serialUpload(bankId, task) {
+    const previous = uploadQueues.get(bankId) || Promise.resolve();
+    const current = previous.then(task, task);
+    const tail = current.then(() => undefined, () => undefined);
+    uploadQueues.set(bankId, tail);
+    return current.finally(() => {
+      if (uploadQueues.get(bankId) === tail) uploadQueues.delete(bankId);
+    });
+  }
   function throttle(key, maximum) {
     const minute = Math.floor(clock() / 60000);
     for (const [k, v] of rate) if (v.minute !== minute) rate.delete(k);
@@ -22,7 +38,7 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
   }
   return async function mainHandler(event) {
     const responseHeaders = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff' };
+      'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow, noarchive' };
     const respond = (statusCode, value) => ({ statusCode, headers: responseHeaders, body: JSON.stringify(value) });
     try {
       const config = await workflow.resolve(loadConfig(env()));
@@ -35,20 +51,49 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
       const method = event.httpMethod, path = event.path;
       if (method === 'OPTIONS') {
         responseHeaders['access-control-allow-methods'] = 'GET, POST, OPTIONS';
-        responseHeaders['access-control-allow-headers'] = 'content-type, authorization';
+        responseHeaders['access-control-allow-headers'] = 'content-type, authorization, x-qbank-read-token';
         return respond(204, null);
       }
       if (method === 'GET' && path === '/health') return respond(200, {
         service: 'qbank-auth', version: VERSION, auth_configured: authConfigured(config),
         auth_checks: authChecks(config),
-        uploads_enabled: config.uploadsEnabled, sync_enabled: config.syncEnabled, capabilities:['confirmed-upload-v1','snapshot-v2','cloud-file-gzip-base64-v1','recorded-at-v1','merge-v1','cloud-bank-promotion-v1','session-upload-v1','maintainer-approval-v1','certificate-import-v1','password-maintainer-v1','global-export-permission-v1'], limits: LIMITS,
+        uploads_enabled: config.uploadsEnabled, sync_enabled: config.syncEnabled, capabilities:['confirmed-upload-v1','question-bank-file-v1','operations-file-v2','cloud-file-gzip-base64-v1','recorded-at-v1','merge-v1','cloud-bank-promotion-v1','session-upload-v1','maintainer-approval-v1','certificate-import-v1','password-maintainer-v1','global-export-permission-v1','web-encrypted-read-v1','client-version-v1'], limits: LIMITS,
       });
+      const client = String(headers['x-forwarded-for'] || headers['x-client-address'] || 'unknown').split(',')[0].trim().slice(0,100);
+      const webChallengeRoute = method==='GET' && path==='/v1/web/challenge';
+      const webGrantRoute = method==='POST' && path==='/v1/web/grant';
+      const webQuestionMatch = method==='GET' && /^\/v1\/web\/banks\/([0-9a-f-]{36})\/question-file$/.exec(path||'');
+      if(path==='/v1/catalog') throttle(`read:catalog:${client}`,120);
+      if(/^\/v1\/banks\/[0-9a-f-]{36}\/manifest$/.test(path||'')) throttle(`read:manifest:${client}`,60);
+      if(/^\/v1\/banks\/[0-9a-f-]{36}\/question-file$/.test(path||'')) throttle(`read:question:${client}`,20);
+      if(webChallengeRoute) throttle(`web:challenge:${client}`,60);
+      if(webGrantRoute) throttle(`web:grant:${client}`,60);
+      if(webQuestionMatch) throttle(`web:question:${client}`,30);
+      if(webChallengeRoute){
+        const secret=webGate.secretOf(config);
+        return respond(200,webGate.challenge(secret,clock()));
+      }
+      if(webGrantRoute){
+        if (headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') fail(415, 'JSON_REQUIRED', '请使用 application/json');
+        const secret=webGate.secretOf(config);
+        return respond(200,webGate.grant(secret,jsonBody(event,4096),clock()));
+      }
+      if(webQuestionMatch){
+        const secret=webGate.secretOf(config);
+        webGate.readToken(secret,headers['x-qbank-read-token'],clock());
+        const plain=await workflow.read('GET',`/v1/banks/${webQuestionMatch[1]}/question-file`,config);
+        if(plain===undefined)fail(404,'NOT_FOUND','题库不存在');
+        return respond(200,webGate.encrypt(secret,headers['x-qbank-read-token'],webQuestionMatch[1],plain));
+      }
+      const operationsFileRoute = method==='GET' && /^\/v1\/banks\/[0-9a-f-]{36}\/operations-file$/.test(path||'');
+      const pendingAnswersRoute = method==='GET' && /^\/v1\/banks\/[0-9a-f-]{36}\/pending-answers$/.test(path||'');
+      const pendingResolveRoute = method==='POST' && /^\/v1\/banks\/[0-9a-f-]{36}\/pending-answers\/resolve$/.test(path||'');
       const publicResult = await workflow.read(method,path,config);
-      if(publicResult !== undefined)return respond(200,publicResult);
-      const workflowRoute = /^\/v1\/banks\/[0-9a-f-]{36}\/(seed|history|history\/[0-9]+\/questions|rollback)$/.test(path||'');
+      if(publicResult !== undefined && !operationsFileRoute)return respond(200,publicResult);
+      const workflowRoute = /^\/v1\/banks\/[0-9a-f-]{36}\/(seed|rollback|review)$/.test(path||'');
       const maintainerRoute = method==='GET' && ['/v1/maintainer-applications','/v1/maintainer-accounts'].includes(path)
         || method==='POST' && (path==='/v1/maintainer-applications' || /^\/v1\/maintainer-applications\/[0-9a-f-]{36}\/decision$/.test(path) || /^\/v1\/maintainer-accounts\/[0-9a-f-]{36}\/(?:permissions|revoke|password-reset)$/.test(path));
-      if (!workflowRoute && !maintainerRoute && !['POST /v1/auth/desktop', 'POST /v1/auth/register', 'POST /v1/auth/password-login', 'POST /v1/auth/password-reset', 'POST /v1/auth/refresh', 'POST /v1/auth/logout', 'GET /v1/me', 'POST /v1/uploads', 'POST /v1/banks/promote'].includes(`${method} ${path}`))
+      if (!workflowRoute && !operationsFileRoute && !pendingAnswersRoute && !pendingResolveRoute && !maintainerRoute && !['POST /v1/auth/desktop', 'POST /v1/auth/register', 'POST /v1/auth/password-login', 'POST /v1/auth/password-reset', 'POST /v1/auth/refresh', 'POST /v1/auth/logout', 'GET /v1/me', 'POST /v1/uploads', 'POST /v1/banks/promote'].includes(`${method} ${path}`))
         fail(404, 'NOT_FOUND', '接口不存在');
       requireSessionConfig(config);
       const now = Math.floor(clock() / 1000);
@@ -102,8 +147,11 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
         const client=String(headers['x-forwarded-for']||headers['x-client-address']||'unknown').slice(0,100);
         throttle(`password-login:${client}`,10);
         const body=jsonBody(event,2048);
-        if(body?.client!==undefined&&body.client!=='desktop'&&body.client!=='miniprogram')fail(422,'CLIENT_INVALID','登录端类型无效');
-        const clientType=body?.client==='miniprogram'?'miniprogram':'desktop';
+        // Each client family keeps one session slot. The browser client is
+        // tracked separately so a web login cannot evict the desktop or Mini
+        // Program session for the same phone account.
+        if(body?.client!==undefined&&!['desktop','miniprogram','web'].includes(body.client))fail(422,'CLIENT_INVALID','登录端类型无效');
+        const clientType=body?.client==='miniprogram'?'miniprogram':body?.client==='web'?'web':'desktop';
         let phone='';try{if(typeof body?.phone==='string')phone=access.normalizePhone(body.phone);}catch{}
         const phoneHash=phone?access.phoneHash(phone):sha256(String(body?.phone||'invalid'));
         throttle(`password-user:${phoneHash}`,10);
@@ -189,6 +237,9 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
       }
       const auth = verify(typeof headers.authorization === 'string' && headers.authorization.startsWith('Bearer ')
         ? headers.authorization.slice(7) : null, config, now, await access.read());
+      if (operationsFileRoute) return respond(200, await workflow.read(method,path,config,auth));
+      if (pendingAnswersRoute) return respond(200, await workflow.pendingAnswers(config, /^\/v1\/banks\/([0-9a-f-]{36})\//.exec(path||'')[1], auth));
+      if (pendingResolveRoute) return respond(200, await workflow.resolvePendingAnswers(config, /^\/v1\/banks\/([0-9a-f-]{36})\//.exec(path||'')[1], jsonBody(event,LIMITS.expandedBytes), auth));
       if (path === '/v1/me') {
         const pendingApplication=auth.password_account?(await access.read()).maintainer_applications.find(application=>application.status==='pending'&&application.account_id===auth.account_id):undefined;
         return respond(200, { openid: auth.openid, auth_type:auth.password_account?'password':auth.desktop?'key':'', phone: auth.phone_masked||'', real_name:auth.real_name||'', nickname:auth.nickname||'', account_status:auth.account_status|| (auth.desktop?'desktop':'approved'),
@@ -351,36 +402,51 @@ function createHandler({ env = () => process.env, store, parseDelta, parseModelR
       if (!config.syncEnabled) fail(503, 'SYNC_DISABLED', '云端合并服务尚未启用，本地批次仍然保留');
       throttle(`upload:${auth.openid}`, 20);
       const body=jsonBody(event,LIMITS.requestBytes);
-      if(!exact(body,['format','package'])||body.format!=='qbank-confirmed-upload-1')fail(422,'CONFIRMATION_INVALID','上传必须使用当前确认包格式');
-      const { delta, envelope } = decodeUpload(body.package, parseDelta, parseModelReply);
+      if(!object(body)||Object.keys(body).some(key=>!['format','package','status_mode','note','version'].includes(key))
+        ||body.format!=='qbank-confirmed-upload-1'
+        ||body.status_mode!==undefined&&!['preserve','verified'].includes(body.status_mode)
+        ||body.note!==undefined&&(typeof body.note!=='string'||body.note.length>500))fail(422,'CONFIRMATION_INVALID','上传必须使用当前确认包格式');
+      if(!config.allowLegacyUploadReview){
+        if(typeof body.version!=='string'||!CLIENT_VERSION.test(body.version))fail(422,'CLIENT_VERSION_REQUIRED','上传必须携带客户端版本号');
+        if(!config.latestClientVersion)fail(503,'CLIENT_VERSION_UNAVAILABLE','暂时无法确认最新客户端版本，请稍后重试');
+        if(body.version!==config.latestClientVersion)fail(426,'CLIENT_VERSION_OUTDATED',`当前客户端版本 v${body.version} 不是最新版，请更新到 v${config.latestClientVersion} 后再提交题目`);
+      }
+      const note=typeof body.note==='string'?body.note.trim():'';
+      const { delta, envelope } = decodeUpload(body.package, parseDelta, parseModelReply,
+        { allowMissingSourceUrl: config.allowLegacyUploadReview });
       if (!auth.capabilities?.includes('maintainer:manage')&&!auth.grants[delta.bank_id]?.includes('upload')) fail(403, 'BANK_FORBIDDEN', '没有此题库的上传权限');
       if (config.banks.find(b => b.bank_id === delta.bank_id)?.name !== delta.name)
         fail(422, 'BANK_NAME_MISMATCH', '题库名称与云端目录不一致，请先同步题库信息');
-      // Do not reserve a submission before the formal bank exists. This keeps
-      // a failed pre-seed attempt from becoming a misleading retry record.
-      await workflow.ensureReady(config, delta.bank_id);
-      const key = `inbox/${delta.bank_id}/${delta.batch_id}.json`;
-      const record = { format: 'qbank-submission-1', submission_id: sha256(`${delta.bank_id}/${delta.batch_id}`),
-        bank_id: delta.bank_id, batch_id: delta.batch_id, sha256: envelope.sha256, payload_sha256: delta.sha256,
-        question_count: delta.question_count, status:'merging', accepted_at: new Date(clock()).toISOString(),
-        submitted_by: sha256(`${config.appId}\0${auth.openid}`), package: envelope };
-      record.confirmation={version:1,actor:record.submitted_by,confirmed_at:record.accepted_at,sha256:record.sha256};
-      record.uploader_account_id=auth.account_id||auth.maintainer_id||auth.openid;
-      record.uploader_real_name=typeof auth.real_name==='string'&&auth.real_name.trim()&&auth.real_name.trim()!=='未记录'
-        ?auth.real_name.trim():'star';
-      record.uploader_nickname=typeof auth.nickname==='string'&&auth.nickname.trim()&&auth.nickname.trim()!=='未记录'
-        ?auth.nickname.trim():'star';
-      record.uploader_auth_type=auth.password_account?'password':'key';
-      let accepted;
-      try { accepted = await store.createSubmission(key, record); }
-      catch { fail(502, 'STORAGE_UNAVAILABLE', '云端保存未确认，请保留本地批次并重试'); }
-      if (!accepted || accepted.record?.format !== 'qbank-submission-1')
-        fail(502, 'STORAGE_UNAVAILABLE', '云端记录无效，请联系维护者');
-      if (accepted.record.sha256 !== record.sha256 || accepted.record.bank_id !== delta.bank_id || accepted.record.batch_id !== delta.batch_id || accepted.record.submitted_by !== record.submitted_by)
-        fail(409, 'BATCH_CONFLICT', '此批次已提交不同内容，请使用新批次提交修改');
-      let merged;
-      try { merged=await workflow.mergeSubmission(config,accepted.record,delta,auth); }
-      catch(error){ if(error instanceof HttpError)throw error; fail(502,'MERGE_UNAVAILABLE','云端已保存上传包，但尚未完成合并；请重试同一批次'); }
+      const uploaded = await serialUpload(delta.bank_id, async () => {
+        // Do not reserve a submission before the formal bank exists. This keeps
+        // a failed pre-seed attempt from becoming a misleading retry record.
+        await workflow.ensureReady(config, delta.bank_id);
+        const key = `inbox/${delta.bank_id}/${delta.batch_id}.json`;
+        const record = { format: 'qbank-submission-1', submission_id: sha256(`${delta.bank_id}/${delta.batch_id}`),
+          bank_id: delta.bank_id, batch_id: delta.batch_id, sha256: envelope.sha256, payload_sha256: delta.sha256,
+          question_count: delta.question_count, status:'merging', accepted_at: new Date(clock()).toISOString(),
+          submitted_by: sha256(`${config.appId}\0${auth.openid}`), status_mode:body.status_mode||'preserve', note, package: envelope };
+        record.confirmation={version:1,actor:record.submitted_by,confirmed_at:record.accepted_at,sha256:record.sha256};
+        record.uploader_account_id=auth.account_id||auth.maintainer_id||auth.openid;
+        record.uploader_real_name=typeof auth.real_name==='string'&&auth.real_name.trim()&&auth.real_name.trim()!=='未记录'
+          ?auth.real_name.trim():'star';
+        record.uploader_nickname=typeof auth.nickname==='string'&&auth.nickname.trim()&&auth.nickname.trim()!=='未记录'
+          ?auth.nickname.trim():'star';
+        record.uploader_auth_type=auth.password_account?'password':'key';
+        let accepted;
+        try { accepted = await store.createSubmission(key, record); }
+        catch { fail(502, 'STORAGE_UNAVAILABLE', '云端保存未确认，请保留本地批次并重试'); }
+        if (!accepted || accepted.record?.format !== 'qbank-submission-1')
+          fail(502, 'STORAGE_UNAVAILABLE', '云端记录无效，请联系维护者');
+        if (accepted.record.sha256 !== record.sha256 || accepted.record.bank_id !== delta.bank_id || accepted.record.batch_id !== delta.batch_id
+          || accepted.record.submitted_by !== record.submitted_by || (accepted.record.note||'') !== note)
+          fail(409, 'BATCH_CONFLICT', '此批次已提交不同内容，请使用新批次提交修改');
+        let merged;
+        try { merged=await workflow.mergeSubmission(config,accepted.record,delta,auth); }
+        catch(error){ if(error instanceof HttpError)throw error; fail(502,'MERGE_UNAVAILABLE','云端已保存上传包，但尚未完成合并；请重试同一批次'); }
+        return {accepted, merged};
+      });
+      const {accepted, merged} = uploaded;
       return respond(accepted.created ? 201 : 200, { receipt: receipt(accepted.record,merged.merge), duplicate: !accepted.created,
         merged: merged.merged, version: merged.manifest, merge: merged.merge });
     } catch (error) {

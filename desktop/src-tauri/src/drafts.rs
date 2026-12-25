@@ -43,7 +43,7 @@ fn from_question(bank: &str, q: &Question, submission: &str) -> Value {
         .map(|s| s["model"].clone())
         .filter(|s| s.is_object())
         .unwrap_or(json!({"name":"未知","version":"未知","version_source":"unknown"}));
-    let reply = json!({"format":"qbank-photo-question-1","type":q.kind,"stem":q.stem,"options":q.options.iter().map(|o|json!({"key":o.key,"content":o.content})).collect::<Vec<_>>(),"answer":q.answer,"answer_origin":"inferred","explanation":q.explanation,"model":model,"warnings":q.issues});
+    let reply = json!({"format":"qbank-photo-question-1","type":q.kind,"stem":q.stem,"options":q.options.iter().map(|o|json!({"key":o.key,"content":o.content})).collect::<Vec<_>>(),"answer":q.answer,"answer_origin":"inferred","explanation":q.explanation,"source_url":intake::question_audit_url(q),"model":model,"warnings":q.issues});
     let raw = reply.to_string();
     json!({"id":q.question_id,"bankId":bank,"revision":1,"recordedAt":q.recorded_at.clone().unwrap_or_default(),"updatedAt":q.updated_at.clone().unwrap_or_else(now),"raw":raw,"original":raw,"reply":reply,"metadata":{"chapter":q.chapter,"tags":q.tags,"difficulty":q.difficulty,"applicable_version":q.applicable_version,"external_id":q.external_id},"sourceIssues":[],"issues":[],"removed":false,"submissionId":submission,"question":q})
 }
@@ -225,7 +225,7 @@ pub fn commit_local(store: &Store, bank: &str, expected: Value) -> Result<usize>
         .map_err(err)?;
     let b = db::get_bank(&tx, bank)?;
     if b.read_only {
-        return Err("云端题库请使用上传；如需本地提交，请先建立可编辑副本".into());
+        return Err("云端题库请使用上传；不能直接提交到本地题库".into());
     }
 
     let completed: Vec<Value> = records(&tx, bank)?
@@ -334,9 +334,14 @@ pub fn enqueue(
     expected: Value,
     endpoint: &str,
     actor: &str,
+    note: &str,
 ) -> Result<Value> {
     if !endpoint.starts_with("https://") || actor.is_empty() {
         return Err("请先完成上传授权".into());
+    }
+    let note = note.trim();
+    if note.chars().count() > 500 {
+        return Err("上传备注不能超过 500 字".into());
     }
     let mut c = store.conn()?;
     let tx = c
@@ -385,7 +390,7 @@ pub fn enqueue(
     })
     .map_err(err)?;
     crate::cloud::encode(&raw)?; // One bounded package; never silently split a session.
-    let job = json!({"id":id,"groupId":id,"bankId":bank,"endpoint":endpoint,"actor":actor,"confirmedAt":at,"status":"queued","attempts":0,"nextAt":0,"error":"","protocol":"session-v1"});
+    let job = json!({"id":id,"groupId":id,"bankId":bank,"endpoint":endpoint,"actor":actor,"confirmedAt":at,"status":"queued","attempts":0,"nextAt":0,"error":"","protocol":"session-v1","note":note});
     let queue: Option<String> = tx
         .query_row(
             "SELECT value FROM client_state WHERE key='upload-queue'",

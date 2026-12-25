@@ -5,8 +5,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
 import {sha256,parseDelta} from '../desktop/shared/intake.ts';
-import {readManifest,readSnapshot} from '../desktop/shared/sync.ts';
+import {readManifest,readQuestionFile} from '../desktop/shared/sync.ts';
 import {encodeUpload} from '../tools/encode-upload.mjs';
 import servicePackage from '../cloud/qbank-auth/package.json' with {type:'json'};
 
@@ -95,7 +96,8 @@ test('packaged self-host merges an upload, reopens compressed disk state, replay
  const {delta,questions}=parseDelta(fixture),key='d'.repeat(64),id=delta.bank_id;
  const env={QBANK_STORAGE_ROOT:root,QBANK_SYNC_ENABLED:'true',QBANK_UPLOAD_ENABLED:'true',QBANK_SESSION_SECRET:'a'.repeat(64),
   QBANK_BANKS:JSON.stringify([{bank_id:id,name:delta.name}]),
-  QBANK_CLOUD_CREATORS:JSON.stringify(['maintainer-tests']),QBANK_MAINTAINERS:JSON.stringify([{id:'maintainer-tests',key_sha256:sha256(key),grants:{[id]:['upload','merge']}}])};
+  QBANK_CLOUD_CREATORS:JSON.stringify(['maintainer-tests']),QBANK_MAINTAINERS:JSON.stringify([{id:'maintainer-tests',key_sha256:sha256(key),grants:{[id]:['upload','merge']}}]),
+  QBANK_DESKTOP_LATEST_PATH:fileURLToPath(new URL('../package.json',import.meta.url))};
  let {server}=createLocalServer({env});
  const login=await localRequest(server,'POST','/v1/auth/desktop',{key});assert.equal(login.status,200);
  const token=login.data.access_token;
@@ -108,8 +110,8 @@ test('packaged self-host merges an upload, reopens compressed disk state, replay
  server=createLocalServer({env}).server;
  const retry=await localRequest(server,'POST','/v1/uploads',encodeUpload(fixture),token);assert.equal(retry.data.receipt.status,'duplicate');assert.equal(retry.data.receipt.merged_at,merged.data.receipt.merged_at);
  const manifest=readManifest((await localRequest(server,'GET',`/v1/banks/${id}/manifest`)).data);
- const snapshot=readSnapshot((await localRequest(server,'GET',`/v1/banks/${id}/snapshot-file`)).data,manifest);assert.equal(snapshot.formal.length,2);assert.equal(snapshot.pending.length,0);
+ const questionFile=readQuestionFile((await localRequest(server,'GET',`/v1/banks/${id}/question-file`)).data,manifest);assert.equal(questionFile.questions.length,2);
  const rollback=await localRequest(server,'POST',`/v1/banks/${id}/rollback`,{base_revision:2,target_revision:1,operation_id:randomUUID()},token);assert.equal(rollback.status,200);assert.equal(rollback.data.revision,3);
- assert.equal((await localRequest(server,'GET',`/v1/banks/${id}/history`,undefined,token)).data.versions.length,1);
+ assert.equal((await localRequest(server,'GET',`/v1/banks/${id}/history`,undefined,token)).status,404);
  assert.equal((await createFileStore({root}).readState(id)).formal.length,1);
 });

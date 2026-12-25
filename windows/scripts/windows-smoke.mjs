@@ -397,7 +397,7 @@ try {
   await check('intake autosaves, edits and deletes pending records, then retains incomplete drafts after restart', async () => {
     await page.getByRole('button',{name:'大模型录题',exact:true}).click();
     await page.getByLabel('录入题库').selectOption(seedBank.id);
-    const reply = {format:'qbank-photo-question-1',type:'single',stem:'Windows 0.2.7 原生录题验证',options:[{key:'A',content:'第一个选项'},{key:'B',content:'正确选项'}],answer:['B'],answer_origin:'inferred',explanation:'隔离测试',model:{name:'Synthetic',version:'test',version_source:'user'},warnings:[]};
+    const reply = {format:'qbank-photo-question-1',type:'single',stem:'Windows 0.2.7 原生录题验证',options:[{key:'A',content:'第一个选项'},{key:'B',content:'正确选项'}],answer:['B'],answer_origin:'inferred',explanation:'隔离测试',source_url:'https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state',model:{name:'Synthetic',version:'test',version_source:'user'},warnings:[]};
     await page.getByLabel('题目原文',{exact:true}).fill(JSON.stringify(reply));
     await page.locator('.model-editor textarea').first().waitFor();
     await page.getByLabel('B 选项操作',{exact:true}).click();
@@ -471,7 +471,7 @@ try {
     await page.getByRole('button',{name:'大模型录题',exact:true}).click();
     await page.getByLabel('录入题库').selectOption(bankId);
     const longText=Array.from({length:7},(_,i)=>`第 ${i+1} 行：Windows 长文本完整显示与自动换行验证，保留中文内容、API 名称和段落。`).join('\n');
-    const reply={format:'qbank-photo-question-1',type:'single',stem:longText,options:[{key:'A',content:longText},{key:'B',content:'短选项'}],answer:['A'],answer_origin:'inferred',explanation:longText,model:{name:'Synthetic',version:'test',version_source:'user'},warnings:[]};
+    const reply={format:'qbank-photo-question-1',type:'single',stem:longText,options:[{key:'A',content:longText},{key:'B',content:'短选项'}],answer:['A'],answer_origin:'inferred',explanation:longText,source_url:'https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state',model:{name:'Synthetic',version:'test',version_source:'user'},warnings:[]};
     await page.getByLabel('题目原文',{exact:true}).fill(JSON.stringify(reply));
     const stem=page.locator('.model-editor > label > textarea').nth(0);
     const explanation=page.locator('.model-editor > label > textarea').nth(1);
@@ -514,7 +514,7 @@ try {
   await check('local library deletion confirms, clears navigation and search, and restores from its backup', async () => {
     const name='Windows 删除恢复验证';
     const bankId=await invoke('create_bank',{name});
-    const reply={format:'qbank-photo-question-1',type:'single',stem:'Windows 题库删除专属草稿',options:[{key:'A',content:'一'},{key:'B',content:'二'}],answer:['A'],answer_origin:'inferred',explanation:'隔离测试',model:{name:'Synthetic',version:'test',version_source:'user'},warnings:[]};
+    const reply={format:'qbank-photo-question-1',type:'single',stem:'Windows 题库删除专属草稿',options:[{key:'A',content:'一'},{key:'B',content:'二'}],answer:['A'],answer_origin:'inferred',explanation:'隔离测试',source_url:'https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state',model:{name:'Synthetic',version:'test',version_source:'user'},warnings:[]};
     const record=await invoke('draft_save',{expected:0,record:{id:crypto.randomUUID(),bankId,revision:1,raw:JSON.stringify(reply),original:JSON.stringify(reply),reply,metadata:{chapter:'',tags:[],difficulty:'',external_id:'',applicable_version:''},sourceIssues:[],issues:[],removed:false,submissionId:''}});
     await stop(); await launch();
     const bankButton=page.getByRole('navigation',{name:'切换题库'}).getByRole('button').filter({hasText:name});

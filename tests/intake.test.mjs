@@ -6,8 +6,8 @@ import path from 'node:path';
 import vm from 'node:vm';
 import ts from 'typescript';
 import {fileURLToPath} from 'node:url';
-import {parseModelReply,toQuestion,identityKey,sameAnswer,deltaPackage,parseDelta,sha256,uuidFromBytes,intakeMetadata} from '../desktop/shared/intake.ts';
-const reply={format:'qbank-photo-question-1',type:'single',stem:'此 API 返回什么？',options:[{key:'A',content:'中文 🧪'},{key:'B',content:'字符串 "A"'}],answer:['B'],answer_origin:'inferred',explanation:'测试作答依据。',model:{name:'测试模型',version:'test-1',version_source:'user'},warnings:[]};
+import {parseModelReply,toQuestion,identityKey,sameAnswer,deltaPackage,parseDelta,sha256,uuidFromBytes,intakeMetadata,findSimilarQuestion,isAuditWebUrl,questionAuditUrl,replyFromQuestion} from '../desktop/shared/intake.ts';
+const reply={format:'qbank-photo-question-1',type:'single',stem:'此 API 返回什么？',options:[{key:'A',content:'中文 🧪'},{key:'B',content:'字符串 "A"'}],answer:['B'],answer_origin:'inferred',explanation:'测试作答依据。',source_url:'https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state',model:{name:'测试模型',version:'test-1',version_source:'user'},warnings:[]};
 const id=()=>uuidFromBytes(randomBytes(16));
 test('copyable single JSON reply validates independently and rejects incomplete answers/photos',()=>{
  assert.deepEqual(parseModelReply('```json\n'+JSON.stringify(reply)+'\n```'),reply);
@@ -20,6 +20,32 @@ test('reordered options remap answers without conflating code case or changing q
  assert.equal(identityKey(reply),identityKey(reordered));assert.ok(sameAnswer(reply,reordered));
  assert.ok(!sameAnswer(reply,{...reordered,answer:['B']}));
  assert.notEqual(identityKey(reply),identityKey({...reply,stem:reply.stem.toLowerCase()}));
+});
+test('intake requires a review webpage and preserves it in the saved explanation',()=>{
+ assert.ok(isAuditWebUrl(reply.source_url));
+ assert.throws(()=>parseModelReply(JSON.stringify({...reply,source_url:''})),/审核依据网页链接/);
+ assert.throws(()=>parseModelReply(JSON.stringify({...reply,source_url:'ftp://example.com/source'})),/审核依据网页链接/);
+ const missing=JSON.parse(JSON.stringify(reply));delete missing.source_url;
+ assert.throws(()=>parseModelReply(JSON.stringify(missing)),/审核依据网页链接/);
+ const q=toQuestion(reply,'审核链接测试',id,'2026-10-15T00:00:00Z');
+ assert.equal(questionAuditUrl(q),reply.source_url);
+ assert.match(q.explanation,/审核依据：https:\/\//);
+ assert.equal(replyFromQuestion(q).source_url,reply.source_url);
+ const inline=toQuestion({...reply,explanation:`说明中已有链接 ${reply.source_url}`},'审核链接测试',id,'2026-10-15T00:00:00Z');
+ assert.match(inline.explanation,/审核依据：https:\/\//);
+ assert.equal(questionAuditUrl(inline),reply.source_url);
+ const olderDraft={...inline,explanation:`说明中已有链接 ${reply.source_url}`};
+ assert.equal(questionAuditUrl(olderDraft),reply.source_url);
+ assert.equal(replyFromQuestion(olderDraft).source_url,reply.source_url);
+});
+test('similar question detection blocks same or near-identical stems and options',()=>{
+ const reordered={type:'single',stem:reply.stem,options:[reply.options[1],reply.options[0]]};
+ assert.equal(findSimilarQuestion(reply,[reordered])?.similarity,1);
+ const near={type:'single',stem:`${reply.stem}。`,options:reply.options};
+ assert.ok(findSimilarQuestion(reply,[near])?.similarity>0.9);
+ const sameStemDifferentOptions={type:'single',stem:reply.stem,options:[{key:'A',content:'甲甲甲甲甲'},{key:'B',content:'乙乙乙乙乙'}]};
+ assert.equal(findSimilarQuestion(reply,[sameStemDifferentOptions]),null);
+ assert.equal(findSimilarQuestion(reply,[{type:'single',stem:'完全不同的题干',options:[{key:'A',content:'苹果'},{key:'B',content:'香蕉'}]}]),null);
 });
 test('UTF-8 SHA-256 matches Node including emoji, CRLF, lone surrogate and padding boundaries',()=>{
  for(const value of ['', 'abc','照片题干\r\n🧪','\ud800',...Array.from({length:140},(_,i)=>'a'.repeat(i))])assert.equal(sha256(value),createHash('sha256').update(value).digest('hex'));

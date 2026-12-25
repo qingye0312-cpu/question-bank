@@ -1,0 +1,109 @@
+{
+	admin 127.0.0.1:2020
+	auto_https disable_redirects
+	skip_install_trust
+	default_sni qbank.acharrystar.top
+	servers {
+		protocols h1 h2
+	}
+}
+
+(qbank-desktop-downloads) {
+	handle /download* {
+		root * /home/orangepi/qbank/desktop-updates/site
+		rewrite * /index.html
+		header Cache-Control "no-cache"
+		file_server
+	}
+	handle_path /v1/desktop/releases/* {
+		root * /home/orangepi/qbank/desktop-updates/releases
+		file_server
+	}
+	handle_path /v1/desktop/* {
+		root * /home/orangepi/qbank/desktop-updates
+		@latest path /latest.json
+		header @latest Cache-Control "no-store"
+		file_server
+	}
+}
+
+(qbank-routes) {
+	import qbank-desktop-downloads
+	redir /homework-timer /homework-timer/ permanent
+	handle_path /homework-timer/api/* {
+		reverse_proxy 127.0.0.1:8093
+	}
+	handle_path /homework-timer* {
+		root * /home/orangepi/qbank/app/qbank-homework-timer-web
+		@homeworkTimerIndex path /
+		rewrite @homeworkTimerIndex /index.html
+		header Cache-Control "no-store"
+		file_server
+	}
+	handle /dormitory* {
+		reverse_proxy 127.0.0.1:8081
+	}
+	# The browser client is served from the public root. The API keeps its
+	# existing /v1 and /health routes on the same origin.
+	handle /v1/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle /health {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		root * /home/orangepi/qbank/web
+		try_files {path} /index.html
+		header {
+			X-Content-Type-Options "nosniff"
+			X-Robots-Tag "noindex, nofollow"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			Content-Security-Policy "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'"
+		}
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@document path / /index.html
+		header @document Cache-Control "no-cache"
+		file_server
+	}
+}
+
+https://qbank.acharrystar.top:8443 {
+	bind 127.0.0.1
+	tls /home/orangepi/qbank/certs/qbank.acharrystar.top/current/fullchain.pem /home/orangepi/qbank/certs/qbank.acharrystar.top/current/key.pem
+	import qbank-routes
+	handle_errors {
+		@qbankApi path /v1/* /health /dormitory*
+		handle @qbankApi {
+			header Content-Type "application/json; charset=utf-8"
+			header Cache-Control "no-store"
+			respond `{"error":{"code":"SERVICE_UNAVAILABLE","message":"题库云端服务暂时不可用，请稍后重试"}}` {http.error.status_code}
+		}
+	}
+}
+
+# Direct LAN / Tailscale entry using the public hostname and port. Clients
+# keep the same URL and certificate; only DNS (or a host entry) changes.
+https://qbank.acharrystar.top:8013 {
+	bind 192.168.0.160 192.168.0.220 100.77.5.123
+	tls /home/orangepi/qbank/certs/qbank.acharrystar.top/current/fullchain.pem /home/orangepi/qbank/certs/qbank.acharrystar.top/current/key.pem
+	import qbank-routes
+	handle_errors {
+		@qbankApi path /v1/* /health /dormitory*
+		handle @qbankApi {
+			header Content-Type "application/json; charset=utf-8"
+			header Cache-Control "no-store"
+			respond `{"error":{"code":"SERVICE_UNAVAILABLE","message":"题库云端服务暂时不可用，请稍后重试"}}` {http.error.status_code}
+		}
+	}
+}
+
+# Zero-configuration LAN download page (no hosts change or TLS certificate
+# setup needed for manual installers). Do not expose the API on this listener.
+http://192.168.0.160:8014, http://192.168.0.220:8014, http://100.77.5.123:8014 {
+	bind 192.168.0.160 192.168.0.220 100.77.5.123
+	import qbank-desktop-downloads
+	handle {
+		redir * /download 302
+	}
+}

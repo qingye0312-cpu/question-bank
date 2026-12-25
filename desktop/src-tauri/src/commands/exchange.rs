@@ -44,6 +44,21 @@ pub(crate) async fn export_bank(
 }
 
 #[tauri::command]
+pub(crate) async fn export_review_questions(
+    s: State<'_, AppState>,
+    bank_ids: Vec<String>,
+    path: String,
+) -> Result<usize> {
+    let d = s.store.clone();
+    let lock = s.writes.clone();
+    blocking(move || {
+        let _g = lock.lock().map_err(err)?;
+        crate::exchange::export_review_questions(&d, &bank_ids, &PathBuf::from(path))
+    })
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn export_recorded_questions(
     s: State<'_, AppState>,
     bank_id: String,

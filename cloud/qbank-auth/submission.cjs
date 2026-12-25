@@ -20,8 +20,18 @@ function jsonBody(event, maxBytes) {
   try { return JSON.parse(text); } catch { fail(400, 'JSON_INVALID', '请求不是有效 JSON'); }
 }
 function validDate(value) { return typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value)); }
+function auditUrl(question) {
+  const explanation = question.explanation || '';
+  const match = /(?:^|\n)\s*审核依据\s*[：:]\s*(https?:\/\/\S+)/.exec(explanation);
+  if (match) return match[1];
+  // Some 0.2.34 drafts already contained the source URL in their explanation,
+  // so the client did not append the labelled line. Recover that URL when the
+  // frozen upload package is retried.
+  const bare = /https?:\/\/\S+/.exec(explanation);
+  return bare ? bare[0] : '';
+}
 
-function decodeUpload(envelope, parseDelta, parseModelReply) {
+function decodeUpload(envelope, parseDelta, parseModelReply, options = {}) {
   if (!exact(envelope, ['format', 'encoding', 'uncompressed_size', 'sha256', 'data'])
     || envelope.format !== 'qbank-upload-1' || envelope.encoding !== 'gzip+base64'
     || !HASH.test(envelope.sha256) || !Number.isSafeInteger(envelope.uncompressed_size)
@@ -52,7 +62,8 @@ function decodeUpload(envelope, parseDelta, parseModelReply) {
       fail(422, 'QUESTION_INVALID', '模型名称、版本和录入时间记录不完整');
     try { if (q.type !== 'programming') parseModelReply(JSON.stringify({ format: 'qbank-photo-question-1', type: q.type, stem: q.stem,
       options: q.options.map(({ key, content }) => ({ key, content })), answer: q.answer, explanation: q.explanation,
-      model: source.model, answer_origin: source.answer_origin, warnings: source.warnings })); }
+      source_url: auditUrl(q), model: source.model, answer_origin: source.answer_origin, warnings: source.warnings }),
+      { allowMissingSourceUrl: options.allowMissingSourceUrl === true }); }
     catch { fail(422, 'QUESTION_INVALID', '题目或模型来源记录校验失败'); }
   }
   // Normalize compression server-side: the stored package never contains extra gzip members/trailing data.
@@ -63,8 +74,9 @@ function receipt(record, merge) {
   return { submission_id: record.submission_id, bank_id: record.bank_id, batch_id: record.batch_id,
     sha256: record.sha256, payload_sha256: record.payload_sha256, question_count: record.question_count,
     status: merge.duplicate ? 'duplicate' : 'merged', accepted_at: record.accepted_at,
-    merged_at: merge.merged_at, added_count: merge.added_count, duplicate_count: merge.duplicate_count,
-    revision: merge.revision, release_version: merge.release_version, release_version_label: merge.release_version_label||`v${merge.release_version}`, release_name: merge.release_name };
+    merged_at: merge.merged_at, added_count: merge.added_count, duplicate_count: merge.duplicate_count, pending_count: merge.pending_count||0,
+    revision: merge.revision, release_version: merge.release_version, release_version_label: merge.release_version_label||`v${merge.release_version}`, release_name: merge.release_name,
+    note: record.note||null };
 }
 
 

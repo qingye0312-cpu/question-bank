@@ -4,13 +4,13 @@ import {Check} from 'lucide-react';
 import {QuestionPreview} from './question-preview';
 import type {PreviewAnchor} from './question-preview';
 import {useQuestionResults} from './use-question-results';
-import {matchRanges, queryTerms, searchSnippet} from './search-presentation';
+import {queryTerms, searchSnippet} from './search-presentation';
 import type {SnippetLine} from './search-presentation';
 import type {Hit, Results} from './types';
+import {FormulaText} from './formula';
 
-export function SearchMark({text, query}: {text: string; query: string}) {
-  const ranges = useMemo(() => matchRanges(text, queryTerms(query)), [text, query]);
-  return <>{ranges.map((range, i) => <span key={`${range.start}:${range.end}`}>{text.slice(i ? ranges[i - 1].end : 0, range.start)}<mark data-term={range.termIndex % 12} title={`搜索词：${range.term}`}>{text.slice(range.start, range.end)}</mark></span>)}{text.slice(ranges.length ? ranges[ranges.length - 1].end : 0)}</>;
+export function SearchMark({text, query, linkify = false}: {text: string; query: string; linkify?: boolean}) {
+  return <FormulaText text={text} query={query} linkify={linkify}/>;
 }
 
 const SpeedQuestion = memo(function SpeedQuestion({question, query, line, previewEnabled}: {question: Hit['question']; query: string; line: SnippetLine; previewEnabled: boolean}) {
@@ -34,7 +34,7 @@ type Props = {
 };
 
 export function SpeedResults({bankId, query, revision, fontScale, previewEnabled, onResults}: Props) {
-  const {items, more, loading, error, loadMore} = useQuestionResults({text: query, bank_id: bankId, kind: ''}, revision, onResults);
+  const {items, more, loading, error, loadMore} = useQuestionResults({text: query, bank_id: bankId, kind: '', status: ''}, revision, onResults);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(600);
   const [lineMetrics, setLineMetrics] = useState({width: 0, font: ''});
@@ -125,7 +125,7 @@ export function SpeedResults({bankId, query, revision, fontScale, previewEnabled
   useLayoutEffect(() => {
     setScrollTop(0);
     viewport.current?.scrollTo(0, 0);
-  }, [bankId, query, revision]);
+  }, [bankId, query]);
 
   useEffect(() => {
     if (more && !loading && !error && scrollTop + viewportHeight >= (items.length - 10) * rowHeight) void loadMore();

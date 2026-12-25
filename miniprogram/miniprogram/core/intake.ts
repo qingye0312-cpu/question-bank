@@ -4,6 +4,7 @@ export type ModelReply = {
   format: 'qbank-photo-question-1'; type: 'single' | 'multiple' | 'true_false' | 'programming';
   stem: string; options: {key: string; content: string}[]; answer: string[] | boolean | null;
   answer_origin: 'inferred'; explanation: string;
+  source_url: string;
   model: {name: string; version: string; version_source: 'platform' | 'user' | 'unknown'};
   warnings: string[];
 };
@@ -17,6 +18,32 @@ export type IntakeQuestion = {
   sources: Record<string, unknown>[]; attachments: unknown[];
 };
 export type IntakeMetadata = {chapter:string;tags:string[];difficulty:''|'easy'|'medium'|'hard';applicable_version:string;external_id:string};
+const AUDIT_URL_MAX = 2048;
+export function isAuditWebUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const text = value.trim();
+  if (!text || text.length > AUDIT_URL_MAX || /\s/.test(text)) return false;
+  return /^https?:\/\/[^\s/?#]+(?:\.[^\s/?#]+)+(?::\d+)?(?:[/?#]\S*)?$/i.test(text);
+}
+export function questionAuditUrl(q: {sources?: Record<string, unknown>[]; explanation?: string}): string {
+  const sources = [...(q.sources || [])].sort((a, b) => Number(b?.kind === 'model_reply') - Number(a?.kind === 'model_reply'));
+  for (const source of sources) {
+    if (!source || typeof source !== 'object') continue;
+    for (const key of ['source_url', 'url', 'link', 'href']) {
+      const value = source[key];
+      if (isAuditWebUrl(value)) return value.trim();
+    }
+  }
+  const found = /(?:^|\n)\s*审核依据\s*[：:]\s*(https?:\/\/\S+)/.exec(q.explanation || '');
+  if (found && isAuditWebUrl(found[1])) return found[1];
+  // Older drafts can already mention the audit URL in the explanation without
+  // the labelled line that toQuestion normally appends. Keep those drafts
+  // readable and uploadable instead of losing their recorded source link.
+  for (const candidate of (q.explanation || '').match(/https?:\/\/\S+/g) || []) {
+    if (isAuditWebUrl(candidate)) return candidate;
+  }
+  return '';
+}
 export function intakeMetadata(value:Partial<IntakeMetadata>={}):IntakeMetadata {
  const metadata={chapter:'',tags:[],difficulty:'',applicable_version:'',external_id:'',...value};
  if(Object.keys(metadata).some(k=>!['chapter','tags','difficulty','applicable_version','external_id'].includes(k))
@@ -71,7 +98,7 @@ function fields(value: Record<string, unknown>, names: string[], label: string) 
   if (Object.keys(value).length !== names.length || names.some(key => !(key in value)))
     throw new Error(`${label}字段不完整或含多余字段，请重新复制规范回复`);
 }
-export function parseModelReply(input: string): ModelReply {
+export function parseModelReply(input: string, options: {allowMissingSourceUrl?: boolean} = {}): ModelReply {
   if (input.length > 250_000) throw new Error('回复过长，请每次粘贴一道文字题');
   let text = input.trim().replace(/^\uFEFF/, '');
   if (text.startsWith('```')) {
@@ -82,7 +109,11 @@ export function parseModelReply(input: string): ModelReply {
   let value: unknown;
   try { value = JSON.parse(text); } catch { throw new Error('JSON 格式无效，请检查引号、逗号和换行，或让模型重新输出'); }
   if (!object(value)) throw new Error('每次只能粘贴一道题的 JSON 对象');
-  fields(value, ['format','type','stem','options','answer','answer_origin','explanation','model','warnings'], '回复');
+  if (!('source_url' in value)) throw new Error('缺少审核依据网页链接：source_url 必须是 http(s) 网页地址（这道题选项的依据），否则不能加入待上传');
+  fields(value, ['format','type','stem','options','answer','answer_origin','explanation','source_url','model','warnings'], '回复');
+  if (typeof value.source_url !== 'string') throw new Error('缺少审核依据网页链接：source_url 必须是 http(s) 网页地址（这道题选项的依据），否则不能加入待上传');
+  if ((!options.allowMissingSourceUrl || value.source_url.trim()) && !isAuditWebUrl(value.source_url))
+    throw new Error('缺少审核依据网页链接：source_url 必须是可直接打开的 http(s) 网页地址（这道题选项的依据），否则不能加入待上传');
   if (value.format !== 'qbank-photo-question-1') throw new Error('不是单题输出格式，请使用「大模型输出规范模版」');
   if (!['single','multiple','true_false','programming'].includes(String(value.type))) throw new Error('题型未确定');
   if (typeof value.stem !== 'string' || !value.stem.trim() || typeof value.explanation !== 'string') throw new Error('题干不能为空，解析必须是文字');
@@ -113,7 +144,7 @@ export function parseModelReply(input: string): ModelReply {
 // Drafts are deliberately more permissive than saved questions. Never use this
 // function to authorize a save or upload; parseModelReply remains the gate.
 export function emptyReply():ModelReply {
- return {format:'qbank-photo-question-1',type:'single',stem:'',options:[{key:'A',content:''},{key:'B',content:''}],answer:[],answer_origin:'inferred',explanation:'',model:{name:'未知',version:'未知',version_source:'unknown'},warnings:[]};
+ return {format:'qbank-photo-question-1',type:'single',stem:'',options:[{key:'A',content:''},{key:'B',content:''}],answer:[],answer_origin:'inferred',explanation:'',source_url:'',model:{name:'未知',version:'未知',version_source:'unknown'},warnings:[]};
 }
 export function parseDraft(input:string):ModelReply {
  if(input.length>250000)throw Error('回复过长，请每次粘贴一道题；原文已保留');
@@ -122,7 +153,7 @@ export function parseDraft(input:string):ModelReply {
  if(!object(v))throw Error('每次粘贴一道题的 JSON 对象');
  const r=emptyReply(),str=(v:unknown)=>typeof v==='string'?v:'';
  r.type=(typeof v.type==='string'?v.type:'') as ModelReply['type'];
- r.stem=str(v.stem);r.explanation=str(v.explanation);
+ r.stem=str(v.stem);r.explanation=str(v.explanation);r.source_url=str(v.source_url);
  r.options=Array.isArray(v.options)?v.options.map((o,i)=>({key:String.fromCharCode(65+i),content:object(o)?str(o.content):str(o)})):r.type==='true_false'?[]:r.options;
  r.answer=r.type==='programming'?null:r.type==='true_false'?(typeof v.answer==='boolean'?v.answer:[]):Array.isArray(v.answer)?v.answer.filter((a):a is string=>typeof a==='string'):[];
  // Repair option labels only when their original identity is unambiguous.
@@ -144,7 +175,7 @@ export function toggleAnswer(reply:ModelReply,key:string|boolean):ModelReply {
 }
 export function replyFromQuestion(q:IntakeQuestion):ModelReply {
  const source=q.sources.find(s=>s.kind==='model_reply');
- return parseDraft(JSON.stringify({...q,format:'qbank-photo-question-1',answer_origin:'inferred',model:source?.model,warnings:q.issues}));
+ return parseDraft(JSON.stringify({...q,format:'qbank-photo-question-1',answer_origin:'inferred',source_url:questionAuditUrl(q),model:source?.model,warnings:q.issues}));
 }
 export function validTime(value:unknown):value is string {
  return typeof value==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value)&&Number.isFinite(Date.parse(value));
@@ -199,10 +230,71 @@ export function sameAnswer(a: Comparable, b: Comparable): boolean {
   };
   return signature(a) === signature(b);
 }
+export type SimilarQuestion = {type: string; stem: string; options: {content: string}[]};
+export type SimilarityMatch<T extends SimilarQuestion> = {
+  item: T; stemSimilarity: number; optionSimilarity: number; similarity: number;
+  exactStem: boolean; optionsComparable: boolean;
+};
+const compactSimilarityText = (value: string) => Array.from((value || '').normalize('NFKC'), c => c.toLowerCase()).filter(c => !/\s/.test(c)).join('');
+function ngramSet(value: string): Set<string> {
+  const chars = Array.from(value), set = new Set<string>();
+  for (let i = 0; i + 1 < chars.length; i += 1) set.add(chars[i] + chars[i + 1]);
+  return set;
+}
+function shingleSimilarity(a: string, b: string): number {
+  if (a === b) return 1;
+  if (!a || !b) return 0;
+  const ga = ngramSet(a), gb = ngramSet(b);
+  if (!ga.size || !gb.size) return 0;
+  let shared = 0;
+  for (const gram of ga) if (gb.has(gram)) shared += 1;
+  const dice = 2 * shared / (ga.size + gb.size);
+  const containment = a.includes(b) || b.includes(a)
+    ? Math.sqrt(Math.min(a.length, b.length) / Math.max(a.length, b.length)) : 0;
+  return Math.max(dice, containment);
+}
+function optionSimilarity(a: SimilarQuestion, b: SimilarQuestion): number {
+  const left = a.options.map(option => compactSimilarityText(option.content));
+  const right = b.options.map(option => compactSimilarityText(option.content));
+  if (!left.length || !right.length) return 0;
+  const forward = left.reduce((sum, value) => sum + Math.max(...right.map(other => shingleSimilarity(value, other))), 0) / left.length;
+  const backward = right.reduce((sum, value) => sum + Math.max(...left.map(other => shingleSimilarity(value, other))), 0) / right.length;
+  return (forward + backward) / 2;
+}
+export function questionSimilarity(a: SimilarQuestion, b: SimilarQuestion): Omit<SimilarityMatch<SimilarQuestion>, 'item'> {
+  const left = compactSimilarityText(a.stem), right = compactSimilarityText(b.stem);
+  const stemSimilarity = shingleSimilarity(left, right);
+  const optionsComparable = a.options.length > 0 && b.options.length > 0;
+  const optionScore = optionsComparable ? optionSimilarity(a, b) : 0;
+  const similarity = optionsComparable ? 0.8 * stemSimilarity + 0.2 * optionScore : stemSimilarity;
+  return {stemSimilarity, optionSimilarity: optionScore, similarity, exactStem: left === right, optionsComparable};
+}
+export function isLikelyDuplicate(s: {stemSimilarity: number; optionSimilarity: number; similarity: number; optionsComparable: boolean}): boolean {
+  if (!s.optionsComparable) return s.stemSimilarity >= 0.88;
+  // 避免只因题干模板相同拦截选项完全不同的题。
+  if (s.optionSimilarity < 0.5) return false;
+  return s.stemSimilarity >= 0.95
+    || (s.stemSimilarity >= 0.84 && s.optionSimilarity >= 0.9)
+    || s.similarity >= 0.88;
+}
+export function findSimilarQuestion<T extends SimilarQuestion>(candidate: SimilarQuestion, candidates: Iterable<T>): SimilarityMatch<T> | null {
+  let best: SimilarityMatch<T> | null = null;
+  for (const item of candidates) {
+    const score = questionSimilarity(candidate, item);
+    if (!isLikelyDuplicate(score)) continue;
+    if (!best || score.similarity > best.similarity) best = {...score, item};
+  }
+  return best;
+}
 export function toQuestion(reply: ModelReply, bank: string, id: () => string, at: string): IntakeQuestion {
+  const sourceUrl = (reply.source_url || '').trim();
+  const baseExplanation = reply.explanation.trim();
+  const labelled = /(?:^|\n)\s*审核依据\s*[：:]\s*(https?:\/\/\S+)/.exec(baseExplanation);
+  const explanation = sourceUrl && (!labelled || labelled[1] !== sourceUrl)
+    ? (baseExplanation ? `${baseExplanation}\n\n审核依据：${sourceUrl}` : `审核依据：${sourceUrl}`) : baseExplanation;
   return {schema_version:'1.1', question_id:id(), base_revision:1, recorded_at:at, recorded_at_source:'local',updated_at:at,type:reply.type, stem:reply.stem,
     options:reply.options.map(o => ({...o, option_id:id()})), answer:reply.answer, bank, external_id:'',
-    chapter:'', tags:[], explanation:reply.explanation, status:'unreviewed', difficulty:'', applicable_version:'',
+    chapter:'', tags:[], explanation, status:'unreviewed', difficulty:'', applicable_version:'',
     source_note:`${reply.warnings.includes(MANUAL_REVIEW_NOTE)?'人工修改，原始模型':'大模型作答'} · ${reply.model.name} / ${reply.model.version}`, issues:reply.warnings,
     sources:[{kind:'model_reply', model:reply.model, answer_origin:reply.answer_origin, warnings:reply.warnings, recorded_at:at}], attachments:[]};
 }
@@ -268,7 +360,7 @@ export function parseDelta(text: string): {delta: Delta; questions: IntakeQuesti
     ids.add(q.question_id);
     if(q.type!=='programming')parseModelReply(JSON.stringify({format:'qbank-photo-question-1',type:q.type,stem:q.stem,
       options:q.options?.map(o=>({key:o.key,content:o.content})),answer:q.answer,answer_origin:'inferred',
-      explanation:q.explanation,model:{name:'未知',version:'未知',version_source:'unknown'},warnings:[]}));
+      explanation:q.explanation,source_url:questionAuditUrl(q),model:{name:'未知',version:'未知',version_source:'unknown'},warnings:[]}),{allowMissingSourceUrl:true});
     if(!Array.isArray(q.sources)||!Array.isArray(q.tags)||q.tags.some(t=>typeof t!=='string')
       ||!Array.isArray(q.issues)||q.issues.some(t=>typeof t!=='string')||!Array.isArray(q.attachments)||q.attachments.length
       ||q.options.some(o=>typeof o.option_id!=='string'||!uuid.test(o.option_id))

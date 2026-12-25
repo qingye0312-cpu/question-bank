@@ -17,6 +17,11 @@ if (!publicKey || !Buffer.from(publicKey, 'base64').toString('utf8').startsWith(
 
 const output = path.resolve(root, destination);
 await fs.mkdir(path.dirname(output), { recursive: true });
-await fs.writeFile(output, `${JSON.stringify({ plugins: { updater: { pubkey: publicKey, endpoints: [endpoint] } } }, null, 2)}\n`, {
+await fs.writeFile(output, `${JSON.stringify({ plugins: { updater: {
+  pubkey: publicKey,
+  endpoints: [endpoint],
+  // Background updates install without an NSIS progress window.
+  windows: { installMode: 'quiet' },
+} } }, null, 2)}\n`, {
   mode: 0o600,
 });

@@ -4,6 +4,8 @@ import { gzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { parseDelta } from '../desktop/shared/intake.ts';
 
+const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+
 export function encodeUpload(text) {
   const { questions } = parseDelta(text);
   const raw = Buffer.from(text), compressed = gzipSync(raw);
@@ -11,7 +13,7 @@ export function encodeUpload(text) {
     throw new Error('每次最多 1000 题，不会自动拆包，压缩前最多 4 MiB，压缩后最多 512 KiB');
   const packageEnvelope = { format: 'qbank-upload-1', encoding: 'gzip+base64', uncompressed_size: raw.length,
     sha256: createHash('sha256').update(raw).digest('hex'), data: compressed.toString('base64') };
-  return { format: 'qbank-confirmed-upload-1', package: packageEnvelope };
+  return { format: 'qbank-confirmed-upload-1', version: packageJson.version, package: packageEnvelope };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
